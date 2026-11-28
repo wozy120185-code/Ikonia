@@ -131,6 +131,9 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
 .dlg-row output{min-width:34px;color:var(--text);text-align:right;font-variant-numeric:tabular-nums}
 .dlg-actions{display:flex;justify-content:flex-end;gap:8px}
 .btn.primary{background:var(--accent);color:#fff}
+.help{width:100%;border-collapse:collapse}
+.help td{padding:5px 0;color:var(--muted);vertical-align:top}
+.help td:last-child{text-align:right;color:var(--text);white-space:nowrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
 
 /* ---------- Ebenen sortieren ---------- */
 .layer{position:relative}
@@ -270,6 +273,24 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
   </div>
 </div>
 
+<div id="helpDialog" class="dialog" role="dialog" aria-labelledby="helpTitle" hidden>
+  <h3 id="helpTitle">Tastenkürzel</h3>
+  <table class="help">
+    <tr><td>Rückgängig</td><td>Strg+Z</td></tr>
+    <tr><td>Wiederholen</td><td>Strg+Umschalt+Z oder Strg+Y</td></tr>
+    <tr><td>Neues Bild</td><td>Strg+N</td></tr>
+    <tr><td>Öffnen / Speichern</td><td>Strg+O / Strg+S</td></tr>
+    <tr><td>Alles auswählen</td><td>Strg+A</td></tr>
+    <tr><td>Auswahl aufheben</td><td>Esc oder Strg+D</td></tr>
+    <tr><td>Auswahl löschen</td><td>Entf</td></tr>
+    <tr><td>Ausschneiden / Kopieren / Einfügen</td><td>Strg+X / Strg+C / Strg+V</td></tr>
+    <tr><td>Vergrößern / Verkleinern / Zurücksetzen</td><td>Strg+Plus / Strg+Minus / Strg+0</td></tr>
+    <tr><td>Textfeld übernehmen / verwerfen</td><td>Enter / Esc</td></tr>
+  </table>
+  <div class="dlg-actions">
+    <button class="btn primary" id="helpClose">Schließen</button>
+  </div>
+</div>
 <div id="layerMenu" hidden></div>
 
 <script>
@@ -1132,7 +1153,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       { label: 'Speichern', key: 'Strg+S', act: 'save' },
       { label: 'Als PNG exportieren', act: 'export' },
       { sep: true },
-      { label: 'Neu', soon: true } ] },
+      { label: 'Neu', key: 'Strg+N', act: 'newDoc' } ] },
     { title: 'Bearbeiten', items: [
       { label: 'Rückgängig', key: 'Strg+Z', act: 'undo' },
       { label: 'Wiederholen', key: 'Strg+Umschalt+Z', act: 'redo' },
@@ -1165,13 +1186,15 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       { label: 'Graustufen', act: 'filterGray' },
       { label: 'Invertieren', act: 'filterInvert' } ] },
     { title: 'Hilfe', items: [
-      { label: 'Tastenkürzel', soon: true } ] },
+      { label: 'Tastenkürzel', act: 'help' } ] },
   ];
 
   function runAction(act) {
     switch (act) {
       case 'open': fileIn.click(); break;
       case 'bgOpen': bgIn.click(); break;
+      case 'newDoc': newDocument(); break;
+      case 'help': openHelp(); break;
       case 'save': saveProject(); break;
       case 'export': exportPNG(); break;
       case 'undo': undo(); break;
@@ -1494,10 +1517,11 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     if (e.target.matches && e.target.matches('input, textarea')) return;
     const mod = e.ctrlKey || e.metaKey;
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); deleteSelection(); }
-    else if (e.key === 'Escape') clearSelection();
+    else if (e.key === 'Escape') { if (!helpDlg.hidden) helpDlg.hidden = true; else clearSelection(); }
     else if (mod && (e.key === '+' || e.key === '=')) { e.preventDefault(); zoomBy(1.25); }
     else if (mod && e.key === '-') { e.preventDefault(); zoomBy(0.8); }
     else if (mod && e.key === '0') { e.preventDefault(); zoomReset(); }
+    else if (mod && e.key.toLowerCase() === 'n') { e.preventDefault(); newDocument(); }
     else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); selectAll(); }
     else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); clearSelection(); }
     else if (mod && e.key.toLowerCase() === 'c') { e.preventDefault(); copySelection(); }
@@ -1578,6 +1602,26 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       alert('Das Bild konnte nicht geladen werden.');
     }
   };
+
+  // ---------- Neu und Hilfe ----------
+  function newDocument() {
+    if (!confirm('Neues Bild beginnen? Alle Ebenen werden verworfen, nicht gespeicherte Änderungen gehen verloren.')) return;
+    cancelText();
+    for (const L of layers) L.canvas.remove();
+    layers = [];
+    activeIdx = -1;
+    undoStack.length = 0;
+    redoStack.length = 0;
+    clearSelection();
+    addLayer('Ebene 1');
+  }
+
+  const helpDlg = document.getElementById('helpDialog');
+  function openHelp() {
+    layerMenu.hidden = true;
+    helpDlg.hidden = false;
+  }
+  document.getElementById('helpClose').onclick = () => { helpDlg.hidden = true; };
 
   // Start: eine leere Ebene
   addLayer('Ebene 1');
