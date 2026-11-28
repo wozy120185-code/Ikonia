@@ -22,6 +22,9 @@ Ein erster lauffähiger Prototyp liegt in `prototype/index.html`. Er ist eine ei
 - Speichern und Öffnen: ein Projekt ist eine JSON-Datei mit allen Ebenen (Strg+S und Strg+O). Die Datei lässt sich in der Dateien-App ablegen.
 - Eigene Idee: Symmetrie-Modus spiegelt jeden Strich an der Bildmitte.
 
+## Bedienungsanleitung
+Alle Werkzeuge, Menüs, Tastenkürzel und bekannten Grenzen stehen in [docs/Bedienungsanleitung.md](docs/Bedienungsanleitung.md).
+
 ## Tests
 Die Testseite `prototype/tests.html` prüft automatisch 21 Abläufe, unter anderem Zeichnen, Undo, Speichern/Öffnen, Auswahl, Füllen, Pipette, Text, Ebenen und den PNG-Export.
 
