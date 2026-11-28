@@ -96,6 +96,16 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
 #selBox{position:absolute;display:none;border:1.5px dashed #fff;box-shadow:0 0 0 1px #000a;pointer-events:none}
 #floatCanvas{display:none;pointer-events:none}
 
+/* ---------- Dialog ---------- */
+.dialog{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:360px;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:18px;box-shadow:0 20px 60px #000b;z-index:50;display:flex;flex-direction:column;gap:14px}
+.dialog[hidden]{display:none}
+.dialog h3{margin:0;font-size:15px}
+.dlg-row{justify-content:space-between;color:var(--muted)}
+.dlg-row input{flex:1;margin:0 10px}
+.dlg-row output{min-width:34px;color:var(--text);text-align:right;font-variant-numeric:tabular-nums}
+.dlg-actions{display:flex;justify-content:flex-end;gap:8px}
+.btn.primary{background:var(--accent);color:#fff}
+
 /* ---------- Statusleiste ---------- */
 #stTool{color:var(--text)}
 #stSym.on{color:var(--accent)}
@@ -185,6 +195,16 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     <div class="spacer"></div>
     <span>Strg+Z rückgängig · Strg+S speichern</span>
   </footer>
+</div>
+
+<div id="adjDialog" class="dialog" role="dialog" aria-labelledby="adjTitle" hidden>
+  <h3 id="adjTitle">Helligkeit und Kontrast</h3>
+  <label class="dlg-row">Helligkeit <input type="range" id="adjBright" min="-100" max="100" value="0"><output id="adjBrightVal">0</output></label>
+  <label class="dlg-row">Kontrast <input type="range" id="adjContrast" min="-100" max="100" value="0"><output id="adjContrastVal">0</output></label>
+  <div class="dlg-actions">
+    <button class="btn" id="adjCancel">Abbrechen</button>
+    <button class="btn primary" id="adjOk">OK</button>
+  </div>
 </div>
 
 <script>
@@ -658,6 +678,58 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     L.ctx.putImageData(new ImageData(out, rect.w, rect.h), rect.x, rect.y);
   }
 
+  // ---------- Helligkeit und Kontrast (mit Live-Vorschau) ----------
+  const adjDlg = document.getElementById('adjDialog');
+  const adjB = document.getElementById('adjBright');
+  const adjC = document.getElementById('adjContrast');
+  let adj = null; // {layer, rect, orig}
+
+  function adjustPixels(orig, b, c) {
+    const f = 259 * (c + 255) / (255 * (259 - c));   // Standardformel für den Kontrast
+    const src = orig.data;
+    const out = new Uint8ClampedArray(src.length);
+    for (let i = 0; i < src.length; i += 4) {
+      for (let k = 0; k < 3; k++) out[i + k] = clamp255(f * (src[i + k] - 128) + 128 + b);
+      out[i + 3] = src[i + 3];
+    }
+    return new ImageData(out, orig.width, orig.height);
+  }
+
+  function previewAdjust() {
+    document.getElementById('adjBrightVal').textContent = adjB.value;
+    document.getElementById('adjContrastVal').textContent = adjC.value;
+    if (!adj) return;
+    adj.layer.ctx.putImageData(adjustPixels(adj.orig, +adjB.value * 2.55, +adjC.value), adj.rect.x, adj.rect.y);
+  }
+
+  function openAdjust() {
+    const L = layers[activeIdx];
+    if (!L) return;
+    const rect = sel ? { ...sel } : { x: 0, y: 0, w: W, h: H };
+    if (rect.w < 1 || rect.h < 1) return;
+    pushUndo(L);   // Rückgängig-Eintrag mit dem Stand vor der Anpassung
+    adj = { layer: L, rect, orig: L.ctx.getImageData(rect.x, rect.y, rect.w, rect.h) };
+    adjB.value = 0;
+    adjC.value = 0;
+    previewAdjust();
+    adjDlg.hidden = false;
+  }
+
+  function closeAdjust(keep) {
+    if (!adj) return;
+    if (!keep) {
+      adj.layer.ctx.putImageData(adj.orig, adj.rect.x, adj.rect.y);
+      undoStack.pop();   // Eintrag von openAdjust wieder entfernen
+    }
+    adj = null;
+    adjDlg.hidden = true;
+  }
+
+  adjB.oninput = previewAdjust;
+  adjC.oninput = previewAdjust;
+  document.getElementById('adjOk').onclick = () => closeAdjust(true);
+  document.getElementById('adjCancel').onclick = () => closeAdjust(false);
+
   // ---------- Menüleiste ----------
   const MENUS = [
     { title: 'Datei', items: [
@@ -688,6 +760,8 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       { label: 'Symmetrie umschalten', act: 'sym' },
       { label: 'Zoom und Drehung', soon: true } ] },
     { title: 'Filter', items: [
+      { label: 'Helligkeit und Kontrast…', act: 'adjust' },
+      { sep: true },
       { label: 'Weichzeichnen', act: 'filterBlur' },
       { label: 'Schärfen', act: 'filterSharpen' },
       { sep: true },
@@ -717,6 +791,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       case 'selectAll': selectAll(); break;
       case 'deselect': clearSelection(); break;
       case 'deleteSel': deleteSelection(); break;
+      case 'adjust': openAdjust(); break;
       case 'filterBlur': applyFilter('blur'); break;
       case 'filterSharpen': applyFilter('sharpen'); break;
       case 'filterGray': applyFilter('gray'); break;
