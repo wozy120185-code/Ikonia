@@ -49,6 +49,9 @@ input[type=range]{accent-color:var(--accent)}
     <button id="redo" title="Wiederholen (Strg+Umschalt+Z)">↷</button>
     <button id="clear">Ebene leeren</button>
     <button id="export">PNG exportieren</button>
+    <span class="sep"></span>
+    <button id="save" title="Projekt speichern (Strg+S)">Speichern</button>
+    <button id="open" title="Projekt öffnen (Strg+O)">Öffnen</button>
   </div>
   <div id="main">
     <div id="stageWrap">
@@ -288,6 +291,89 @@ input[type=range]{accent-color:var(--accent)}
     const k = e.key.toLowerCase();
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
     else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+  });
+
+  // ---------- Speichern / Öffnen ----------
+  // Ein Projekt ist eine JSON-Datei mit allen Ebenen als PNG. Sie lässt sich in der Dateien-App ablegen.
+  const fileIn = document.createElement('input');
+  fileIn.type = 'file';
+  fileIn.accept = '.json,application/json';
+  fileIn.hidden = true;
+  document.body.appendChild(fileIn);
+
+  function saveProject() {
+    const data = {
+      app: 'Ikonia',
+      version: 1,
+      width: W,
+      height: H,
+      layers: layers.map(L => ({
+        name: L.name,
+        visible: L.visible,
+        opacity: L.opacity,
+        png: L.canvas.toDataURL('image/png')
+      }))
+    };
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.download = 'ikonia-projekt.json';
+    a.href = url;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  const loadImage = (src) => new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Ein Ebenenbild konnte nicht gelesen werden.'));
+    img.src = src;
+  });
+
+  async function openProject(file) {
+    let data;
+    try { data = JSON.parse(await file.text()); } catch (_) { data = null; }
+    if (!data || data.app !== 'Ikonia' || !Array.isArray(data.layers) || data.layers.length === 0) {
+      throw new Error('Die Datei ist kein gültiges Ikonia-Projekt.');
+    }
+    if (data.width !== W || data.height !== H) {
+      throw new Error('Die Projektgröße passt nicht zu dieser Version.');
+    }
+    const imgs = [];
+    for (const l of data.layers) imgs.push(await loadImage(l.png));
+
+    for (const L of layers) L.canvas.remove();
+    layers = [];
+    activeIdx = -1;
+    undoStack.length = 0;
+    redoStack.length = 0;
+
+    data.layers.forEach((l, i) => {
+      const layer = addLayer(String(l.name || `Ebene ${i + 1}`));
+      layer.ctx.drawImage(imgs[i], 0, 0, W, H);
+      layer.visible = l.visible !== false;
+      layer.opacity = Math.min(1, Math.max(0, Number(l.opacity) || 1));
+      layer.canvas.style.display = layer.visible ? '' : 'none';
+      layer.canvas.style.opacity = layer.opacity;
+    });
+    activeIdx = layers.length - 1;
+    renderLayers();
+  }
+
+  fileIn.onchange = async () => {
+    const f = fileIn.files[0];
+    fileIn.value = '';
+    if (!f) return;
+    try { await openProject(f); }
+    catch (err) { alert(err.message); }
+  };
+  document.getElementById('save').onclick = saveProject;
+  document.getElementById('open').onclick = () => fileIn.click();
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === 's') { e.preventDefault(); saveProject(); }
+    else if (k === 'o') { e.preventDefault(); fileIn.click(); }
   });
 
   // Start: eine leere Ebene
