@@ -22,6 +22,17 @@ Ein erster lauffähiger Prototyp liegt in `prototype/index.html`. Er ist eine ei
 - Speichern und Öffnen: ein Projekt ist eine JSON-Datei mit allen Ebenen (Strg+S und Strg+O). Die Datei lässt sich in der Dateien-App ablegen.
 - Eigene Idee: Symmetrie-Modus spiegelt jeden Strich an der Bildmitte.
 
+## Tests
+Die Testseite `prototype/tests.html` prüft automatisch 21 Abläufe, unter anderem Zeichnen, Undo, Speichern/Öffnen, Auswahl, Füllen, Pipette, Text, Ebenen und den PNG-Export.
+
+Sie braucht einen lokalen Webserver, weil der Browser das direkte Öffnen über `file://` blockiert. Im Ordner `prototype` ausführen:
+
+```powershell
+python -m http.server 8765
+```
+
+Dann im Browser öffnen: http://127.0.0.1:8765/tests.html
+
 ## Entwicklung
 - Technologie noch offen (Swift/SwiftUI mit PencilKit oder anderer Ansatz)
 

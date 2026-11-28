@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ikonia – Tests</title>
+<style>
+  body{font:14px/1.5 system-ui,-apple-system,sans-serif;margin:16px;background:#111;color:#eee}
+  h2{margin:0 0 6px}
+  #summary{font-weight:600;margin:6px 0}
+  iframe{width:1100px;max-width:100%;height:700px;border:1px solid #333;background:#fff;display:block}
+  ul{list-style:none;padding:0;margin:12px 0 0}
+  li{padding:2px 0;font-variant-numeric:tabular-nums}
+  li.ok{color:#7ddc7d}
+  li.fail{color:#ff7b7b}
+</style>
+</head>
+<body>
+<h2>Ikonia Prototyp – automatische Tests</h2>
+<p id="summary">Läuft …</p>
+<iframe id="app" title="Prototyp"></iframe>
+<ul id="log"></ul>
+
+<script>
+(() => {
+  const frame = document.getElementById('app');
+  const log = document.getElementById('log');
+  const summary = document.getElementById('summary');
+  let W = null, D = null, appErrors = [];
+
+  // ---------- App laden (frisch für jeden Test) ----------
+  function loadApp() {
+    return new Promise((resolve) => {
+      frame.onload = () => {
+        W = frame.contentWindow;
+        D = frame.contentDocument;
+        W.confirm = () => true;          // Rückfragen automatisch bestätigen
+        W.alert = (m) => { appErrors.push('alert: ' + m); };
+        W.addEventListener('error', (e) => appErrors.push(e.message));
+        setTimeout(resolve, 60);         // Layout abwarten
+      };
+      frame.src = 'index.html?test=' + Math.random().toString(36).slice(2);
+    });
+  }
+
+  // ---------- Hilfsfunktionen ----------
+  const $ = (sel) => D.querySelector(sel);
+  const $$ = (sel) => [...D.querySelectorAll(sel)];
+  const stage = () => D.getElementById('stage');
+  const rect = () => stage().getBoundingClientRect();
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
+  const eq = (a, b, msg) => { if (a !== b) throw new Error(`${msg}: erwartet ${JSON.stringify(b)}, erhalten ${JSON.stringify(a)}`); };
+
+  function P(type, x, y, id = 1) {
+    const r = rect();
+    stage().dispatchEvent(new W.PointerEvent(type, {
+      clientX: r.left + x, clientY: r.top + y, pointerId: id, pointerType: 'mouse',
+      buttons: type === 'pointerup' ? 0 : 1, bubbles: true, pressure: 0.5
+    }));
+  }
+  function stroke(x0, y0, x1, y1, steps = 20) {
+    P('pointerdown', x0, y0);
+    for (let i = 1; i <= steps; i++) P('pointermove', x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps);
+    P('pointerup', x1, y1);
+  }
+  function marquee(x0, y0, x1, y1) { P('pointerdown', x0, y0); P('pointermove', x1, y1); P('pointerup', x1, y1); }
+  const layerCanvases = () => [...stage().querySelectorAll('canvas')].filter((c) => c.id !== 'floatCanvas');
+  const layerCtx = (i = 0) => layerCanvases()[i].getContext('2d');
+  function count(i = 0) {
+    const d = layerCtx(i).getImageData(0, 0, 2048, 1536).data;
+    let n = 0;
+    for (let k = 3; k < d.length; k += 4) if (d[k] > 0) n++;
+    return n;
+  }
+  function firstOpaque(i = 0) {
+    const d = layerCtx(i).getImageData(0, 0, 2048, 1536).data;
+    for (let k = 0; k < d.length; k += 4) if (d[k + 3] > 200) return [d[k], d[k + 1], d[k + 2]];
+    return null;
+  }
+  function pixelAt(sx, sy, i = 0) {
+    const r = rect();
+    const x = Math.floor(sx * 2048 / r.width), y = Math.floor(sy * 1536 / r.height);
+    return [...layerCtx(i).getImageData(x, y, 1, 1).data];
+  }
+  function menu(idx, label) {
+    $$('.menu-title')[idx].click();
+    const item = $$('.menu.open .menu-item').find((b) => b.textContent.startsWith(label));
+    if (!item) throw new Error('Menüeintrag fehlt: ' + label);
+    item.click();
+  }
+  function key(k, o = {}) { D.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: k, bubbles: true, ...o })); }
+  function chip(i) { $$('#palette .chip')[i].click(); }
+  function setRange(id, v) { const el = $('#' + id); el.value = v; el.dispatchEvent(new W.Event('input')); }
+  function setHex(hex) { const h = $('#hexIn'); h.value = hex; h.dispatchEvent(new W.Event('change')); }
+  // Senkrechte Linie über die volle Höhe (trennt die Fläche links von rechts)
+  // Koordinaten als Anteil der Flächenbreite/-höhe, damit der Test unabhängig von der Fenstergröße läuft
+  const fx = (f) => rect().width * f;
+  const fy = (f) => rect().height * f;
+  function wall() { const r = rect(); stroke(fx(0.5), -10, fx(0.5), r.height + 10, 40); }
+
+  // Speichert über den Datei-Knopf und liefert den Dateiinhalt
+  async function captureSave() {
+    let saved = null;
+    const origCreate = W.URL.createObjectURL, origClick = W.HTMLAnchorElement.prototype.click;
+    W.URL.createObjectURL = (b) => { saved = b; return origCreate.call(W.URL, b); };
+    W.HTMLAnchorElement.prototype.click = function () {};
+    try { $('#save').click(); }
+    finally { W.URL.createObjectURL = origCreate; W.HTMLAnchorElement.prototype.click = origClick; }
+    assert(saved, 'Speichern hat keine Datei erzeugt');
+    return saved.text();
+  }
+
+  // ---------- Tests ----------
+  const tests = [
+    ['Zeichnen setzt Pixel auf der aktiven Ebene', async () => {
+      stroke(200, 300, 400, 300);
+      assert(count() > 0, 'keine Pixel gezeichnet');
+    }],
+
+    ['Rückgängig und Wiederholen stellen den Stand her', async () => {
+      stroke(200, 300, 400, 300);
+      const c1 = count();
+      $('#undo').click();
+      eq(count(), 0, 'nach Rückgängig');
+      $('#redo').click();
+      eq(count(), c1, 'nach Wiederholen');
+    }],
+
+    ['Ebene hinzufügen macht die neue Ebene aktiv', async () => {
+      $('#addLayer').click();
+      eq(layerCanvases().length, 2, 'Anzahl Canvas');
+      eq($('.layer.active .name').textContent, 'Ebene 2', 'aktive Ebene');
+    }],
+
+    ['Symmetrie spiegelt Striche (beide Hälften gleich)', async () => {
+      $('#sym').click();
+      stroke(200, 300, 400, 300);
+      const d = layerCtx().getImageData(0, 0, 2048, 1536).data;
+      let left = 0, right = 0;
+      for (let y = 0; y < 1536; y++) for (let x = 0; x < 2048; x++) if (d[(y * 2048 + x) * 4 + 3] > 0) (x < 1024 ? left++ : right++);
+      assert(left > 0 && Math.abs(left - right) <= left * 0.02, `links ${left}, rechts ${right}`);
+    }],
+
+    ['Speichern und Öffnen erhalten die Zeichnung', async () => {
+      stroke(200, 300, 400, 300);
+      const before = count(), ebenen = layerCanvases().length;
+      const text = await captureSave();
+      menu(0, 'Neu');
+      eq(count(), 0, 'nach Neu leer');
+      const input = $('input[type=file][accept=".json,application/json"]');
+      const dt = new W.DataTransfer();
+      dt.items.add(new W.File([text], 'projekt.json', { type: 'application/json' }));
+      input.files = dt.files;
+      input.dispatchEvent(new W.Event('change'));
+      await wait(1200);
+      eq(layerCanvases().length, ebenen, 'Ebenenzahl nach Öffnen');
+      eq(count(), before, 'Pixel nach Öffnen');
+    }],
+
+    ['Auswahl verschieben behält alle Pixel', async () => {
+      stroke(200, 300, 400, 300);
+      const c = count();
+      $('[data-tool="select"]').click();
+      marquee(150, 250, 450, 350);
+      P('pointerdown', 300, 300);
+      for (let i = 1; i <= 10; i++) P('pointermove', 300 + i * 4, 300 + i * 2);
+      P('pointerup', 340, 320);
+      eq(count(), c, 'Pixelzahl nach Verschieben');
+    }],
+
+    ['Entf löscht die Auswahl, Rückgängig stellt sie her', async () => {
+      stroke(200, 300, 400, 300);
+      const c = count();
+      $('[data-tool="select"]').click();
+      marquee(150, 250, 450, 350);
+      key('Delete');
+      eq(count(), 0, 'nach Entf');
+      $('#undo').click();
+      eq(count(), c, 'nach Rückgängig');
+    }],
+
+    ['Kopieren und Einfügen vergrößern die Pixelzahl', async () => {
+      stroke(200, 300, 400, 300);
+      const c = count();
+      $('[data-tool="select"]').click();
+      marquee(150, 250, 450, 350);
+      key('c', { ctrlKey: true });
+      D.body.dispatchEvent(new W.ClipboardEvent('paste', { clipboardData: new W.DataTransfer(), bubbles: true, cancelable: true }));
+      assert(count() > c, `nach Einfügen ${count()}, vorher ${c}`);
+    }],
+
+    ['Drehen um 90° behält die Pixelzahl', async () => {
+      stroke(250, 300, 370, 300);
+      const c = count();
+      $('[data-tool="select"]').click();
+      marquee(150, 250, 450, 350);
+      const sb = $('#selBox').getBoundingClientRect();
+      const rot = $('#selBox .rot').getBoundingClientRect();
+      const r = rect();
+      const cx = sb.left + sb.width / 2 - r.left, cy = sb.top + sb.height / 2 - r.top;
+      const dx = rot.left + rot.width / 2 - r.left, dy = rot.top + rot.height / 2 - r.top;
+      P('pointerdown', dx, dy);
+      P('pointermove', cx + 80, cy);
+      P('pointermove', cx + 150, cy);
+      P('pointerup', cx + 150, cy);
+      eq(count(), c, 'Pixelzahl nach Drehung');
+    }],
+
+    ['Skalieren an der Ecke halbiert die Auswahl', async () => {
+      stroke(200, 300, 400, 300);
+      $('[data-tool="select"]').click();
+      key('a', { ctrlKey: true });
+      const r = rect();
+      P('pointerdown', r.width - 2, r.height - 2);
+      P('pointermove', r.width / 2, r.height / 2);
+      P('pointerup', r.width / 2, r.height / 2);
+      eq($('#selBox').style.width, '50%', 'Breite der Auswahl');
+    }],
+
+    ['Invertieren kehrt die Farbe um', async () => {
+      stroke(200, 300, 400, 300);
+      const before = firstOpaque();
+      menu(4, 'Invertieren');
+      eq(firstOpaque()[0], 255 - before[0], 'Rotwert nach Invertieren');
+    }],
+
+    ['Helligkeit: Abbrechen stellt den Ausgangszustand her', async () => {
+      stroke(200, 300, 400, 300);
+      const orig = firstOpaque();
+      menu(4, 'Helligkeit');
+      setRange('adjBright', 50);
+      assert(firstOpaque()[0] !== orig[0], 'Vorschau wirkt nicht');
+      $('#adjCancel').click();
+      eq(firstOpaque()[0], orig[0], 'nach Abbrechen');
+    }],
+
+    ['Farbwähler: Hex-Eingabe färbt den Strich', async () => {
+      setHex('#00ff00');
+      stroke(200, 300, 400, 300);
+      eq(firstOpaque().join(','), '0,255,0', 'Strichfarbe');
+    }],
+
+    ['Füllen stoppt an einer Linie', async () => {
+      wall();
+      chip(5);
+      $('[data-tool="fill"]').click();
+      P('pointerdown', fx(0.75), fy(0.5));
+      const right = pixelAt(fx(0.75), fy(0.5));
+      assert(right[3] === 255 && right[1] > 100, 'rechte Seite nicht gefüllt: ' + right);
+      eq(pixelAt(fx(0.25), fy(0.5))[3], 0, 'linke Seite darf nicht gefüllt sein');
+    }],
+
+    ['Pipette übernimmt die Farbe der Fläche', async () => {
+      wall();
+      chip(5);
+      $('[data-tool="fill"]').click();
+      P('pointerdown', fx(0.75), fy(0.5));
+      chip(2);
+      $('[data-tool="eyedrop"]').click();
+      P('pointerdown', fx(0.75), fy(0.5));
+      eq($('#hexIn').value, '#43a047', 'Pipetten-Farbe');
+    }],
+
+    ['Zoom vergrößert und setzt zurück', async () => {
+      menu(3, 'Vergrößern');
+      eq($('#stZoom').textContent, '125 %', 'Zoomstufe');
+      menu(3, 'Ansicht zurücksetzen');
+      eq($('#stZoom').textContent, '100 %', 'Zoomstufe nach Zurücksetzen');
+    }],
+
+    ['Text: Enter übernimmt, Escape verwirft', async () => {
+      $('[data-tool="text"]').click();
+      P('pointerdown', 200, 200);
+      const inp = stage().querySelector('.text-edit');
+      assert(inp, 'Textfeld fehlt');
+      inp.value = 'Test';
+      inp.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      const nachEnter = count();
+      assert(nachEnter > 0, 'Text nach Enter nicht gezeichnet');
+      P('pointerdown', 300, 400);
+      const inp2 = stage().querySelector('.text-edit');
+      inp2.value = 'Weg';
+      inp2.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      eq(count(), nachEnter, 'nach Escape');
+      eq(stage().querySelector('.text-edit'), null, 'Textfeld nach Escape');
+    }],
+
+    ['Neu leert das Bild auf eine Ebene', async () => {
+      stroke(200, 300, 400, 300);
+      $('#addLayer').click();
+      menu(0, 'Neu');
+      eq(layerCanvases().length, 1, 'Ebenenzahl');
+      eq(count(), 0, 'Pixel nach Neu');
+    }],
+
+    ['Ebene duplizieren kopiert die Pixel', async () => {
+      stroke(200, 300, 400, 300);
+      const c = count();
+      $('.layer[data-idx="0"] [data-act="menu"]').click();
+      $$('#layerMenu .menu-item').find((b) => b.textContent.startsWith('Duplizieren')).click();
+      eq(layerCanvases().length, 2, 'Ebenenzahl');
+      eq(count(1), c, 'Pixel der Kopie');
+    }],
+
+    ['Mit darunterliegender zusammenführen verringert die Ebenenzahl', async () => {
+      stroke(200, 300, 400, 300);
+      $('.layer[data-idx="0"] [data-act="menu"]').click();
+      $$('#layerMenu .menu-item').find((b) => b.textContent.startsWith('Duplizieren')).click();
+      $('.layer[data-idx="1"] [data-act="menu"]').click();
+      $$('#layerMenu .menu-item').find((b) => b.textContent.startsWith('Mit darunter')).click();
+      eq(layerCanvases().length, 1, 'Ebenenzahl nach Zusammenführen');
+    }],
+
+    ['Mischmodus Multiplizieren im PNG-Export', async () => {
+      chip(2);
+      stroke(200, 300, 400, 300);            // Ebene 1: Rot
+      $('#addLayer').click();
+      chip(6);
+      stroke(200, 300, 400, 300);            // Ebene 2: Blau
+      $('#layerBlend').value = 'multiply';
+      $('#layerBlend').dispatchEvent(new W.Event('change'));
+      let href = null;
+      const orig = W.HTMLAnchorElement.prototype.click;
+      W.HTMLAnchorElement.prototype.click = function () { href = this.href; };
+      try { $('#export').click(); }
+      finally { W.HTMLAnchorElement.prototype.click = orig; }
+      assert(href, 'Export hat keine Datei erzeugt');
+      const img = new W.Image();
+      img.src = href;
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+      const c = D.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      const x = c.getContext('2d');
+      x.drawImage(img, 0, 0);
+      const r = rect();
+      const p = x.getImageData(Math.floor(300 * 2048 / r.width), Math.floor(300 * 1536 / r.height), 1, 1).data;
+      const exp = [229 * 30 / 255, 57 * 136 / 255, 53 * 229 / 255].map(Math.round);
+      for (let k = 0; k < 3; k++) assert(Math.abs(p[k] - exp[k]) <= 3, `Kanal ${k}: ${p[k]} statt ${exp[k]}`);
+    }],
+  ];
+
+  // ---------- Ausführung ----------
+  async function runAll() {
+    log.innerHTML = '';
+    let pass = 0, fail = 0;
+    for (const [name, fn] of tests) {
+      const li = document.createElement('li');
+      appErrors = [];
+      try {
+        await loadApp();
+        await fn();
+        if (appErrors.length) throw new Error('Fehler in der App: ' + appErrors.join('; '));
+        li.className = 'ok';
+        li.textContent = '✓ ' + name;
+        pass++;
+      } catch (e) {
+        li.className = 'fail';
+        li.textContent = '✗ ' + name + ' – ' + e.message;
+        fail++;
+      }
+      log.appendChild(li);
+    }
+    summary.textContent = `${pass} bestanden, ${fail} fehlgeschlagen (von ${tests.length})`;
+    window.__testResult = { pass, fail, total: tests.length };
+  }
+
+  window.addEventListener('load', runAll);
+})();
+</script>
+</body>
+</html>
