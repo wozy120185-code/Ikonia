@@ -5,64 +5,154 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Ikonia – Prototyp</title>
 <style>
-:root{--bg:#1d1d21;--panel:#2a2a30;--btn:#3b3b44;--text:#eee;--accent:#7c5cff;--muted:#9a9aa5}
+:root{
+  --bg:#121215; --surface:#1b1b20; --surface-2:#23232a; --border:#2d2d36;
+  --text:#ececf1; --muted:#8e8e9a; --accent:#7c5cff; --accent-soft:#7c5cff26; --danger:#ff5c6c;
+  --radius:10px;
+}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
-#app{display:grid;grid-template-rows:auto 1fr;height:100%}
-#top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:var(--panel)}
-button{background:var(--btn);color:var(--text);border:0;border-radius:8px;padding:8px 12px;font-size:14px;min-height:40px;cursor:pointer}
-button.active{background:var(--accent)}
-button:active{opacity:.7}
-label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
-input[type=color]{width:44px;height:40px;border:0;background:none;padding:0;cursor:pointer}
-.sep{width:1px;height:28px;background:#444}
-#main{display:grid;grid-template-columns:1fr 230px;min-height:0}
-#stageWrap{display:flex;align-items:center;justify-content:center;padding:16px;min-width:0;min-height:0;overflow:hidden}
-#stage{position:relative;aspect-ratio:2048/1536;width:min(100%,calc((100vh - 130px) * 4 / 3));background:#fff;box-shadow:0 6px 30px #0009;touch-action:none;cursor:crosshair}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  overflow:hidden;-webkit-user-select:none;user-select:none}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg .dot{fill:currentColor;stroke:none}
+
+/* ---------- Layout ---------- */
+#app{display:grid;grid-template-rows:56px 1fr 30px;height:100%}
+#toolbar{display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--border);min-width:0}
+#main{display:grid;grid-template-columns:1fr 264px;min-height:0}
+#statusbar{display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--surface);border-top:1px solid var(--border);color:var(--muted);font-size:12px}
+.brand{font-weight:650;letter-spacing:.2px;margin-right:4px;white-space:nowrap}
+.brand small{color:var(--muted);font-weight:500;margin-left:6px}
+.group{display:flex;align-items:center;gap:4px;padding:4px;background:var(--surface-2);border-radius:var(--radius)}
+.spacer{flex:1}
+.divider{width:1px;height:24px;background:var(--border);flex:none}
+
+/* ---------- Buttons ---------- */
+.ib{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;padding:0;transition:background .12s,color .12s}
+.ib:hover{background:#2f2f38;color:var(--text)}
+.ib.on{background:var(--accent);color:#fff}
+.ib:active{transform:scale(.96)}
+.ib:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 12px;border:0;border-radius:8px;background:var(--surface-2);color:var(--text);cursor:pointer;font:inherit;white-space:nowrap}
+.btn:hover{background:#2f2f38}
+.btn svg{width:16px;height:16px}
+
+/* ---------- Eigenschaften ---------- */
+.field{display:flex;align-items:center;gap:8px;color:var(--muted);white-space:nowrap}
+.field output{min-width:34px;color:var(--text);font-variant-numeric:tabular-nums;text-align:right}
+input[type=range]{width:110px;accent-color:var(--accent);cursor:pointer}
+input[type=color]{width:30px;height:30px;border:2px solid var(--border);border-radius:50%;padding:0;background:none;cursor:pointer;overflow:hidden}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
+.check{display:inline-flex;align-items:center;gap:7px;color:var(--muted);cursor:pointer}
+.check input{accent-color:var(--accent);width:15px;height:15px;margin:0}
+
+/* ---------- Arbeitsfläche ---------- */
+#stageWrap{display:flex;align-items:center;justify-content:center;padding:28px;min-width:0;min-height:0;overflow:hidden;
+  background:radial-gradient(circle at 50% 40%, #1c1c22 0%, var(--bg) 70%)}
+#stage{position:relative;aspect-ratio:2048/1536;width:min(100%,calc((100vh - 114px) * 4 / 3));background:#fff;border-radius:3px;
+  box-shadow:0 0 0 1px #0006,0 18px 50px #0008;touch-action:none;cursor:crosshair}
 #stage canvas{position:absolute;inset:0;width:100%;height:100%}
-#sym-guide{position:absolute;top:0;bottom:0;left:50%;width:0;border-left:1px dashed #7c5cff88;pointer-events:none;display:none}
-#layersPanel{background:var(--panel);padding:10px;overflow:auto;display:flex;flex-direction:column;gap:8px}
-.head{display:flex;align-items:center;justify-content:space-between}
-#layerList{display:flex;flex-direction:column;gap:6px}
-.layer{display:flex;align-items:center;gap:6px;padding:6px;border-radius:8px;background:#34343c;cursor:pointer}
-.layer.active{outline:2px solid var(--accent)}
-.layer .name{flex:1;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.layer button{background:none;padding:4px 6px;min-height:0;font-size:16px}
-input[type=range]{accent-color:var(--accent)}
+#sym-guide{position:absolute;top:0;bottom:0;left:50%;border-left:1px dashed #7c5cffaa;pointer-events:none;display:none}
+
+/* ---------- Ebenenpanel ---------- */
+#layersPanel{background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column;min-height:0}
+.panel-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 10px}
+.panel-head h2{margin:0;font-size:12px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.panel-body{padding:0 10px 10px;border-bottom:1px solid var(--border)}
+.panel-body .field{flex-wrap:wrap;width:100%;padding:4px}
+.panel-body .field input[type=range]{width:100%;margin-top:6px}
+#layerList{flex:1;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:4px}
+.layer{display:flex;align-items:center;gap:8px;height:44px;padding:0 6px 0 10px;border-radius:8px;cursor:pointer;border:1px solid transparent;transition:background .12s}
+.layer:hover{background:#26262e}
+.layer.active{background:var(--accent-soft);border-color:#7c5cff66}
+.layer .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.layer .ib{width:30px;height:30px}
+.layer .ib svg{width:16px;height:16px}
+.layer.hidden .name{color:var(--muted)}
+.empty{color:var(--muted);text-align:center;padding:20px 0}
+
+/* ---------- Statusleiste ---------- */
+#stTool{color:var(--text)}
+#stSym.on{color:var(--accent)}
 </style>
 </head>
 <body>
 <div id="app">
-  <div id="top">
-    <button data-tool="pen" class="active">Pinsel</button>
-    <button data-tool="soft">Weich</button>
-    <button data-tool="chalk">Kreide</button>
-    <button data-tool="eraser">Radierer</button>
-    <span class="sep"></span>
-    <input type="color" id="color" value="#1a1a1a" title="Farbe">
-    <label>Größe <input type="range" id="size" min="1" max="200" value="12"> <span id="sizeVal">12</span></label>
-    <label>Deckkraft <input type="range" id="opacity" min="1" max="100" value="100"> <span id="opVal">100</span>%</label>
-    <span class="sep"></span>
-    <label><input type="checkbox" id="sym"> Symmetrie</label>
-    <span class="sep"></span>
-    <button id="undo" title="Rückgängig (Strg+Z)">↶</button>
-    <button id="redo" title="Wiederholen (Strg+Umschalt+Z)">↷</button>
-    <button id="clear">Ebene leeren</button>
-    <button id="export">PNG exportieren</button>
-    <span class="sep"></span>
-    <button id="save" title="Projekt speichern (Strg+S)">Speichern</button>
-    <button id="open" title="Projekt öffnen (Strg+O)">Öffnen</button>
-  </div>
-  <div id="main">
+  <header id="toolbar">
+    <div class="brand">Ikonia<small>Prototyp</small></div>
+
+    <div class="group" role="radiogroup" aria-label="Werkzeug">
+      <button class="ib on" data-tool="pen" title="Pinsel" aria-label="Pinsel">
+        <svg viewBox="0 0 20 20"><path d="M3 17l3.5-1 9-9a2 2 0 0 0-3-3l-9 9L3 17z"/></svg></button>
+      <button class="ib" data-tool="soft" title="Weicher Pinsel" aria-label="Weicher Pinsel">
+        <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" opacity=".35"/><circle cx="10" cy="10" r="3.5"/></svg></button>
+      <button class="ib" data-tool="chalk" title="Kreide" aria-label="Kreide">
+        <svg viewBox="0 0 20 20"><circle class="dot" cx="5.5" cy="6" r=".9"/><circle class="dot" cx="9" cy="5" r=".9"/><circle class="dot" cx="13.5" cy="7" r=".9"/><circle class="dot" cx="7" cy="10" r=".9"/><circle class="dot" cx="11.5" cy="11" r=".9"/><circle class="dot" cx="15" cy="12.5" r=".9"/><circle class="dot" cx="6" cy="14.5" r=".9"/><circle class="dot" cx="10" cy="15.5" r=".9"/></svg></button>
+      <button class="ib" data-tool="eraser" title="Radierer" aria-label="Radierer">
+        <svg viewBox="0 0 20 20"><path d="M4 13.5l6.5-7.5 5 5-4.5 5H6.5z"/><path d="M9 17h8"/></svg></button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="field"><input type="color" id="color" value="#1a1a1a" title="Farbe" aria-label="Farbe"></div>
+    <div class="field">Größe <input type="range" id="size" min="1" max="200" value="12" aria-label="Größe"><output id="sizeVal">12</output></div>
+    <div class="field">Deckkraft <input type="range" id="opacity" min="1" max="100" value="100" aria-label="Deckkraft"><output id="opVal">100%</output></div>
+
+    <div class="divider"></div>
+
+    <label class="check"><input type="checkbox" id="sym"> Symmetrie</label>
+
+    <div class="spacer"></div>
+
+    <div class="group">
+      <button class="ib" id="undo" title="Rückgängig (Strg+Z)" aria-label="Rückgängig">
+        <svg viewBox="0 0 20 20"><path d="M7.5 5.5L4 9l3.5 3.5"/><path d="M4 9h8.5a3.5 3.5 0 0 1 0 7H10"/></svg></button>
+      <button class="ib" id="redo" title="Wiederholen (Strg+Umschalt+Z)" aria-label="Wiederholen">
+        <svg viewBox="0 0 20 20"><path d="M12.5 5.5L16 9l-3.5 3.5"/><path d="M16 9H7.5a3.5 3.5 0 0 0 0 7H10"/></svg></button>
+    </div>
+
+    <div class="group">
+      <button class="ib" id="open" title="Projekt öffnen (Strg+O)" aria-label="Projekt öffnen">
+        <svg viewBox="0 0 20 20"><path d="M3 6a1 1 0 0 1 1-1h3.5l1.5 1.8H16a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></button>
+      <button class="ib" id="save" title="Projekt speichern (Strg+S)" aria-label="Projekt speichern">
+        <svg viewBox="0 0 20 20"><path d="M4 4h9.5L16 6.5V16H4z"/><path d="M7 4v4h5.5V4"/><path d="M7 16v-4h6v4"/></svg></button>
+      <button class="ib" id="export" title="Als PNG exportieren" aria-label="Als PNG exportieren">
+        <svg viewBox="0 0 20 20"><path d="M10 3v9"/><path d="M6.5 8.5L10 12l3.5-3.5"/><path d="M4 15.5v1h12v-1"/></svg></button>
+    </div>
+  </header>
+
+  <main id="main">
     <div id="stageWrap">
       <div id="stage"><div id="sym-guide"></div></div>
     </div>
+
     <aside id="layersPanel">
-      <div class="head"><strong>Ebenen</strong><button id="addLayer" title="Ebene hinzufügen">+</button></div>
-      <label>Deckkraft der Ebene <input type="range" id="layerOpacity" min="0" max="100" value="100"></label>
+      <div class="panel-head">
+        <h2>Ebenen</h2>
+        <div style="display:flex;gap:4px">
+          <button class="ib" id="clear" title="Aktive Ebene leeren" aria-label="Aktive Ebene leeren">
+            <svg viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg></button>
+          <button class="ib" id="addLayer" title="Ebene hinzufügen" aria-label="Ebene hinzufügen">
+            <svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="field">Deckkraft der Ebene <input type="range" id="layerOpacity" min="0" max="100" value="100" aria-label="Deckkraft der Ebene"></div>
+      </div>
       <div id="layerList"></div>
     </aside>
-  </div>
+  </main>
+
+  <footer id="statusbar">
+    <span id="stTool">Pinsel</span>
+    <span id="stSize">12 px</span>
+    <span id="stLayer">Ebene 1</span>
+    <span id="stSym">Symmetrie aus</span>
+    <div class="spacer"></div>
+    <span>Strg+Z rückgängig · Strg+S speichern</span>
+  </footer>
 </div>
 
 <script>
@@ -71,6 +161,11 @@ input[type=range]{accent-color:var(--accent)}
   const stage = document.getElementById('stage');
   const guide = document.getElementById('sym-guide');
   const layerList = document.getElementById('layerList');
+
+  const TOOL_NAMES = { pen: 'Pinsel', soft: 'Weicher Pinsel', chalk: 'Kreide', eraser: 'Radierer' };
+  const ICON_EYE = '<svg viewBox="0 0 20 20"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2.5"/></svg>';
+  const ICON_EYE_OFF = '<svg viewBox="0 0 20 20"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2.5"/><path d="M3 3l14 14"/></svg>';
+  const ICON_TRASH = '<svg viewBox="0 0 20 20"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.8 9.5h6.4L14 6"/></svg>';
 
   const state = { tool: 'pen', color: '#1a1a1a', size: 12, opacity: 1, symmetry: false };
   let layers = [];
@@ -81,6 +176,16 @@ input[type=range]{accent-color:var(--accent)}
   let drawing = null;
 
   const makeCanvas = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+
+  // ---------- Statusleiste ----------
+  function updateStatus() {
+    document.getElementById('stTool').textContent = TOOL_NAMES[state.tool];
+    document.getElementById('stSize').textContent = state.size + ' px';
+    document.getElementById('stLayer').textContent = layers[activeIdx] ? layers[activeIdx].name : '–';
+    const s = document.getElementById('stSym');
+    s.textContent = state.symmetry ? 'Symmetrie an' : 'Symmetrie aus';
+    s.classList.toggle('on', state.symmetry);
+  }
 
   // ---------- Ebenen ----------
   function addLayer(name) {
@@ -106,13 +211,16 @@ input[type=range]{accent-color:var(--accent)}
 
   function renderLayers() {
     layerList.innerHTML = '';
+    if (layers.length === 0) {
+      layerList.innerHTML = '<div class="empty">Keine Ebenen</div>';
+    }
     for (let i = layers.length - 1; i >= 0; i--) {
       const L = layers[i];
       const row = document.createElement('div');
-      row.className = 'layer' + (i === activeIdx ? ' active' : '');
-      row.innerHTML = '<button data-act="vis" title="Sichtbarkeit">' + (L.visible ? '👁' : '◌') + '</button>'
+      row.className = 'layer' + (i === activeIdx ? ' active' : '') + (L.visible ? '' : ' hidden');
+      row.innerHTML = '<button class="ib" data-act="vis" title="Ein-/ausblenden" aria-label="Ein-/ausblenden">' + (L.visible ? ICON_EYE : ICON_EYE_OFF) + '</button>'
                     + '<span class="name"></span>'
-                    + '<button data-act="del" title="Ebene löschen">🗑</button>';
+                    + '<button class="ib" data-act="del" title="Ebene löschen" aria-label="Ebene löschen">' + ICON_TRASH + '</button>';
       row.querySelector('.name').textContent = L.name;
       row.addEventListener('click', (ev) => {
         const act = ev.target.closest('button')?.dataset.act;
@@ -124,6 +232,7 @@ input[type=range]{accent-color:var(--accent)}
     }
     const op = document.getElementById('layerOpacity');
     if (layers[activeIdx]) op.value = Math.round(layers[activeIdx].opacity * 100);
+    updateStatus();
   }
 
   document.getElementById('addLayer').onclick = () => addLayer();
@@ -160,7 +269,7 @@ input[type=range]{accent-color:var(--accent)}
     return {
       x: (e.clientX - r.left) * W / r.width,
       y: (e.clientY - r.top) * H / r.height,
-      f: isPen ? 0.25 + 0.75 * pressure : 1   // Apple Pencil: Druck steuert Breite
+      f: isPen ? 0.25 + 0.75 * pressure : 1   // Apple Pencil: Druck steuert die Breite
     };
   }
 
@@ -251,16 +360,21 @@ input[type=range]{accent-color:var(--accent)}
   // ---------- Werkzeuge & Regler ----------
   document.querySelectorAll('[data-tool]').forEach(btn => btn.onclick = () => {
     state.tool = btn.dataset.tool;
-    document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b === btn));
+    updateStatus();
   });
   const colorIn = document.getElementById('color');
   colorIn.oninput = () => state.color = colorIn.value;
   const sizeIn = document.getElementById('size');
-  sizeIn.oninput = () => { state.size = +sizeIn.value; document.getElementById('sizeVal').textContent = sizeIn.value; };
+  sizeIn.oninput = () => { state.size = +sizeIn.value; document.getElementById('sizeVal').textContent = sizeIn.value; updateStatus(); };
   const opIn = document.getElementById('opacity');
-  opIn.oninput = () => { state.opacity = opIn.value / 100; document.getElementById('opVal').textContent = opIn.value; };
+  opIn.oninput = () => { state.opacity = opIn.value / 100; document.getElementById('opVal').textContent = opIn.value + '%'; };
   const symIn = document.getElementById('sym');
-  symIn.onchange = () => { state.symmetry = symIn.checked; guide.style.display = state.symmetry ? 'block' : 'none'; };
+  symIn.onchange = () => {
+    state.symmetry = symIn.checked;
+    guide.style.display = state.symmetry ? 'block' : 'none';
+    updateStatus();
+  };
 
   document.getElementById('undo').onclick = undo;
   document.getElementById('redo').onclick = redo;
