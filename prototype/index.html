@@ -605,6 +605,144 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     }
   }
 
+  // ---------- Zwei-Finger-Gesten ----------
+  // Zwei Finger zoomen die Ansicht (Pinch) oder, wenn sie auf der Auswahl liegen, skalieren und drehen die Auswahl.
+  // Der zweite Finger bricht einen laufenden Strich ab, damit nichts Halbes übrig bleibt.
+  const touches = new Map();   // pointerId -> {x, y} (Bildschirm)
+  let gesture = null;          // {type: 'view'|'sel', ...}
+  const gRect = () => stage.getBoundingClientRect();
+  const toCanvasXY = (p) => {
+    const r = gRect();
+    return { x: (p.x - r.left) * W / r.width, y: (p.y - r.top) * H / r.height };
+  };
+  const twoTouches = () => {
+    const [a, b] = [...touches.values()];
+    return {
+      mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      dist: Math.hypot(b.x - a.x, b.y - a.y) || 1,
+      ang: Math.atan2(b.y - a.y, b.x - a.x)
+    };
+  };
+
+  // Laufenden Strich abbrechen und den Stand von davor wiederherstellen
+  function cancelDrawing() {
+    if (!drawing) return;
+    if (drawing.mode === 'marquee') {
+      sel = null;
+      renderSelection();
+    } else if (drawing.layer) {
+      const entry = undoStack.pop();
+      if (entry && entry.layer === drawing.layer) {
+        drawing.layer.ctx.clearRect(0, 0, W, H);
+        drawing.layer.ctx.drawImage(entry.snap, 0, 0);
+      }
+      floatCtx.clearRect(0, 0, W, H);
+      floatEl.style.display = 'none';
+    }
+    drawing = null;
+  }
+
+  function drawTransformed(g, ctx) {
+    ctx.save();
+    ctx.translate(g.cx, g.cy);
+    ctx.rotate(g.angle);
+    ctx.scale(g.scale, g.scale);
+    ctx.drawImage(g.piece, -Math.floor(g.orig.w / 2), -Math.floor(g.orig.h / 2), g.orig.w, g.orig.h);
+    ctx.restore();
+  }
+
+  function transformedBox(g) {
+    const hw = (g.orig.w * g.scale) / 2, hh = (g.orig.h * g.scale) / 2;
+    const cos = Math.cos(g.angle), sin = Math.sin(g.angle);
+    const xs = [], ys = [];
+    for (const [x, y] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) {
+      xs.push(g.cx + x * cos - y * sin);
+      ys.push(g.cy + x * sin + y * cos);
+    }
+    const x0 = Math.min(...xs), y0 = Math.min(...ys);
+    return { x: Math.round(x0), y: Math.round(y0), w: Math.max(1, Math.round(Math.max(...xs) - x0)), h: Math.max(1, Math.round(Math.max(...ys) - y0)) };
+  }
+
+  function startGesture() {
+    cancelDrawing();
+    const t = twoTouches();
+    const pt = toCanvasXY(t.mid);
+    const layer = layers[activeIdx];
+    const onSelection = sel && pt.x >= sel.x && pt.x < sel.x + sel.w && pt.y >= sel.y && pt.y < sel.y + sel.h;
+    if (onSelection && layer && layer.visible && !layer.locked) {
+      pushUndo(layer);
+      const piece = liftSelection(layer);
+      gesture = {
+        type: 'sel', layer, piece, orig: { ...sel },
+        cx0: sel.x + sel.w / 2, cy0: sel.y + sel.h / 2,
+        cx: sel.x + sel.w / 2, cy: sel.y + sel.h / 2,
+        mid0: t.mid, dist0: t.dist, ang0: t.ang, scale: 1, angle: 0
+      };
+    } else {
+      gesture = { type: 'view', zoom0: view.zoom, panX0: view.panX, panY0: view.panY, mid0: t.mid, dist0: t.dist };
+    }
+  }
+
+  function updateGesture() {
+    const t = twoTouches();
+    if (gesture.type === 'view') {
+      view.zoom = Math.max(1, Math.min(6, gesture.zoom0 * t.dist / gesture.dist0));
+      view.panX = gesture.panX0 + (t.mid.x - gesture.mid0.x);
+      view.panY = gesture.panY0 + (t.mid.y - gesture.mid0.y);
+      applyView();
+      return;
+    }
+    const r = gRect();
+    gesture.scale = Math.max(0.05, t.dist / gesture.dist0);
+    gesture.angle = t.ang - gesture.ang0;
+    gesture.cx = gesture.cx0 + (t.mid.x - gesture.mid0.x) * W / r.width;
+    gesture.cy = gesture.cy0 + (t.mid.y - gesture.mid0.y) * H / r.height;
+    floatCtx.clearRect(0, 0, W, H);
+    drawTransformed(gesture, floatCtx);
+    floatEl.style.display = 'block';
+    sel = transformedBox(gesture);
+    renderSelection();
+  }
+
+  function endGesture() {
+    if (gesture && gesture.type === 'sel') {
+      drawTransformed(gesture, gesture.layer.ctx);
+      floatCtx.clearRect(0, 0, W, H);
+      floatEl.style.display = 'none';
+    }
+    gesture = null;
+  }
+
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    if (isPalm(e)) { e.stopImmediatePropagation(); return; }
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size >= 2) {
+      if (!gesture) startGesture();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+
+  stage.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'touch' || !touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (gesture && touches.size >= 2) {
+      updateGesture();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+
+  const releaseTouch = (e) => {
+    if (e.pointerType !== 'touch' || !touches.has(e.pointerId)) return;
+    touches.delete(e.pointerId);
+    if (gesture) {
+      if (touches.size < 2) endGesture();
+      e.stopImmediatePropagation();
+    }
+  };
+  stage.addEventListener('pointerup', releaseTouch, true);
+  stage.addEventListener('pointercancel', releaseTouch, true);
+
   stage.addEventListener('pointerdown', (e) => {
     if (e.target.matches && e.target.matches('input')) return;   // Klicks ins Textfeld bleiben dort
     if (state.tool === 'hand') {

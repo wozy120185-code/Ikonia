@@ -346,18 +346,18 @@
       const nachStift = count();
       assert(nachStift > 0, 'Stift zeichnet nicht');
       // Handballen direkt danach (große Auflage) und Berührung während der Stift aktiv ist
-      PE('pointerdown', 250, 450, 'touch', { width: 60, height: 60 });
-      for (let i = 1; i <= 10; i++) PE('pointermove', 250 + i * 10, 450, 'touch', { width: 60, height: 60 });
-      PE('pointerup', 350, 450, 'touch', { width: 60, height: 60 });
+      PE('pointerdown', 250, 380, 'touch', { width: 60, height: 60 });
+      for (let i = 1; i <= 10; i++) PE('pointermove', 250 + i * 10, 380, 'touch', { width: 60, height: 60 });
+      PE('pointerup', 350, 380, 'touch', { width: 60, height: 60 });
       eq(count(), nachStift, 'Handballen darf nichts zeichnen');
-      PE('pointerdown', 250, 400, 'touch', { width: 10, height: 10 });
-      PE('pointerup', 260, 400, 'touch', { width: 10, height: 10 });
+      PE('pointerdown', 250, 360, 'touch', { width: 10, height: 10 });
+      PE('pointerup', 260, 360, 'touch', { width: 10, height: 10 });
       eq(count(), nachStift, 'Berührung während Stift aktiv darf nichts zeichnen');
       // Nach kurzer Pause zeichnet der Finger mit kleiner Auflage wieder
       await wait(1300);
-      PE('pointerdown', 250, 500, 'touch', { width: 12, height: 12 });
-      for (let i = 1; i <= 10; i++) PE('pointermove', 250 + i * 10, 500, 'touch', { width: 12, height: 12 });
-      PE('pointerup', 350, 500, 'touch', { width: 12, height: 12 });
+      PE('pointerdown', 250, 340, 'touch', { width: 12, height: 12 });
+      for (let i = 1; i <= 10; i++) PE('pointermove', 250 + i * 10, 340, 'touch', { width: 12, height: 12 });
+      PE('pointerup', 350, 340, 'touch', { width: 12, height: 12 });
       assert(count() > nachStift, 'Finger zeichnet nach Pause nicht');
     }],
     ['Gesperrte Ebene lässt sich nicht bemalen', async () => {
@@ -368,7 +368,57 @@
       stroke(200, 300, 400, 300);
       assert(count() > 0, 'nach Entsperren zeichnet die Ebene nicht');
     }],
+    ['Zwei Finger zoomen die Ansicht (Pinch)', async () => {
+      menu(3, 'Ansicht zurücksetzen');
+      TE('pointerdown', 51, 300, 300);
+      TE('pointerdown', 52, 400, 300);
+      for (let i = 1; i <= 6; i++) TE('pointermove', 52, 400 + i * 30, 300);
+      TE('pointerup', 51, 300, 300);
+      TE('pointerup', 52, 580, 300);
+      const z = parseInt($('#stZoom').textContent, 10);
+      assert(z > 100, 'Zoom nicht gewachsen: ' + z);
+      menu(3, 'Ansicht zurücksetzen');
+    }],
+
+    ['Zweiter Finger bricht einen laufenden Strich ab', async () => {
+      $('[data-tool="pen"]').click();
+      const base = count();
+      TE('pointerdown', 61, 200, 200);
+      for (let i = 1; i <= 10; i++) TE('pointermove', 61, 200 + i * 12, 200);
+      assert(count() > base, 'Strich fehlt');
+      TE('pointerdown', 62, 500, 420);
+      eq(count(), base, 'Stand nach zweitem Finger');
+      TE('pointerup', 61, 320, 200);
+      TE('pointerup', 62, 500, 420);
+    }],
+
+    ['Zwei Finger auf der Auswahl vergrößern sie', async () => {
+      stroke(200, 300, 400, 300);
+      $('[data-tool="select"]').click();
+      marquee(150, 250, 450, 350);
+      const w0 = parseFloat($('#selBox').style.width);
+      const bb = $('#selBox').getBoundingClientRect();
+      const r = rect();
+      const mx = bb.left + bb.width / 2 - r.left, my = bb.top + bb.height / 2 - r.top;
+      TE('pointerdown', 71, mx - 20, my);
+      TE('pointerdown', 72, mx + 20, my);
+      TE('pointermove', 72, mx + 40, my);
+      TE('pointermove', 72, mx + 60, my);
+      TE('pointerup', 71, mx - 20, my);
+      TE('pointerup', 72, mx + 60, my);
+      const w1 = parseFloat($('#selBox').style.width);
+      assert(w1 > w0 * 1.5, `Auswahl nicht größer: ${w0} -> ${w1}`);
+    }],
   ];
+
+  // Zwei-Finger-Ereignis (Touch) mit eigener Zeiger-ID
+  function TE(type, id, x, y) {
+    const r = rect();
+    stage().dispatchEvent(new W.PointerEvent(type, {
+      clientX: r.left + x, clientY: r.top + y, pointerId: id, pointerType: 'touch',
+      buttons: type.startsWith('pointerup') ? 0 : 1, bubbles: true, pressure: 0.5, width: 12, height: 12
+    }));
+  }
 
   // Zeiger-Ereignis mit beliebigem Typ (Stift, Finger, Maus) an der Zeichenfläche
   function PE(type, x, y, pointerType, extra = {}) {
