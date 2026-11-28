@@ -1333,6 +1333,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       { label: 'Neue Ebene', act: 'addLayer' },
       { label: 'Aktive Ebene löschen', act: 'delLayer' },
       { label: 'Ein-/ausblenden', act: 'toggleLayer' },
+      { label: 'Ebene transformieren (ganze Ebene skalieren und drehen)', act: 'transformLayer' },
       { sep: true },
       { label: 'Ebene sperren / entsperren', act: 'lockLayer' },
       { label: 'Ebene umbenennen…', act: 'renameLayer' } ] },
@@ -1379,6 +1380,11 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       case 'zoomOut': zoomBy(0.8); break;
       case 'zoomReset': zoomReset(); break;
       case 'selectAll': selectAll(); break;
+      case 'transformLayer':
+        // Ganze Ebene auswählen: Eckgriffe zum Skalieren, Drehgriff oben zum Drehen, zwei Finger ebenfalls
+        document.querySelector('[data-tool="select"]').click();
+        selectAll();
+        break;
       case 'deselect': clearSelection(); break;
       case 'deleteSel': deleteSelection(); break;
       case 'adjust': openAdjust(); break;
