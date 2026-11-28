@@ -638,6 +638,11 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       }
       floatCtx.clearRect(0, 0, W, H);
       floatEl.style.display = 'none';
+      // Auswahl zurück an die Stelle vor dem Ziehen, damit Pixel und Rahmen zusammenpassen
+      if (drawing.selStart) {
+        sel = drawing.selStart;
+        renderSelection();
+      }
     }
     drawing = null;
   }
@@ -783,7 +788,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
         const orig = { ...sel };
         const piece = liftSelection(layer);
         const cx = Math.round(orig.x + orig.w / 2), cy = Math.round(orig.y + orig.h / 2);
-        drawing = { id: e.pointerId, mode: 'rotate', layer, piece, orig, cx, cy, startAng: Math.atan2(pt.y - cy, pt.x - cx), angle: 0 };
+        drawing = { id: e.pointerId, mode: 'rotate', layer, piece, orig, cx, cy, startAng: Math.atan2(pt.y - cy, pt.x - cx), angle: 0, selStart: { ...sel } };
         return;
       }
       const corner = cornerAt(pt);
@@ -791,7 +796,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
         // Eckgriff: skalieren, Gegenecke bleibt fest
         pushUndo(layer);
         const piece = liftSelection(layer);
-        drawing = { id: e.pointerId, mode: 'scale', layer, piece, corner, orig: { ...sel } };
+        drawing = { id: e.pointerId, mode: 'scale', layer, piece, corner, orig: { ...sel }, selStart: { ...sel } };
         return;
       }
       const inside = sel && pt.x >= sel.x && pt.x < sel.x + sel.w && pt.y >= sel.y && pt.y < sel.y + sel.h;
@@ -802,7 +807,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
         piece.width = sel.w; piece.height = sel.h;
         piece.getContext('2d').drawImage(layer.canvas, sel.x, sel.y, sel.w, sel.h, 0, 0, sel.w, sel.h);
         layer.ctx.clearRect(sel.x, sel.y, sel.w, sel.h);
-        drawing = { id: e.pointerId, mode: 'move', layer, piece, start: pt, origin: { x: sel.x, y: sel.y } };
+        drawing = { id: e.pointerId, mode: 'move', layer, piece, start: pt, origin: { x: sel.x, y: sel.y }, selStart: { ...sel } };
         floatCtx.clearRect(0, 0, W, H);
         floatCtx.drawImage(piece, sel.x, sel.y);
         floatEl.style.display = 'block';
