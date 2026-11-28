@@ -1,9 +1,9 @@
 // Service Worker für den Offline-Betrieb der Ikonia-Prototyp-App.
-// Strategie: Die App-Dateien werden beim ersten Laden im Cache abgelegt und danach
-// aus dem Cache bedient. Neue Versionen erkennt der Browser am geänderten Dateinamen (CACHE).
-// Bei jeder Änderung an index.html die Versionsnummer unten erhöhen.
+// Seitenaufrufe kommen zuerst aus dem Netz (damit Updates sofort ankommen), offline aus dem Cache.
+// Andere Dateien (Icons, Manifest) kommen aus dem Cache.
+// Bei jeder Änderung an dieser Datei die Cache-Version unten erhöhen.
 
-const CACHE = 'ikonia-v1';
+const CACHE = 'ikonia-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -30,15 +30,33 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE).then((cache) => cache.put('./index.html', copy)).catch(() => {});
+          }
+          return response;
+        })
+        .catch(() => caches.match('./index.html', { ignoreSearch: true }))
+    );
+    return;
+  }
+
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then((hit) => {
+    caches.match(request, { ignoreSearch: true }).then((hit) => {
       if (hit) return hit;
-      return fetch(event.request).then((response) => {
-        // Eigene Dateien nachträglich in den Cache übernehmen (z. B. neue Icons)
-        if (response.ok && new URL(event.request.url).origin === self.location.origin) {
+      return fetch(request).then((response) => {
+        if (response.ok) {
           const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+          caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
         }
         return response;
       });
