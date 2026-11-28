@@ -113,6 +113,8 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
 .popover .label{color:var(--muted);font-size:12px}
 
 /* ---------- Dialog ---------- */
+#layerMenu{position:fixed;z-index:60;min-width:240px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:5px;box-shadow:0 12px 32px #0009;display:flex;flex-direction:column}
+#layerMenu[hidden]{display:none}
 .dialog{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:360px;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:18px;box-shadow:0 20px 60px #000b;z-index:50;display:flex;flex-direction:column;gap:14px}
 .dialog[hidden]{display:none}
 .dialog h3{margin:0;font-size:15px}
@@ -259,6 +261,8 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
   </div>
 </div>
 
+<div id="layerMenu" hidden></div>
+
 <script>
 (() => {
   const W = 2048, H = 1536, MAX_UNDO = 15;
@@ -272,7 +276,8 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
   const TOOL_NAMES = { pen: 'Pinsel', soft: 'Weicher Pinsel', chalk: 'Kreide', eraser: 'Radierer', select: 'Auswahl' };
   const ICON_EYE = '<svg viewBox="0 0 20 20"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2.5"/></svg>';
   const ICON_EYE_OFF = '<svg viewBox="0 0 20 20"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2.5"/><path d="M3 3l14 14"/></svg>';
-  const ICON_TRASH = '<svg viewBox="0 0 20 20"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.8 9.5h6.4L14 6"/></svg>';
+  const ICON_MORE = '<svg viewBox="0 0 20 20"><circle class="dot" cx="5" cy="10" r="1.3"/><circle class="dot" cx="10" cy="10" r="1.3"/><circle class="dot" cx="15" cy="10" r="1.3"/></svg>';
+  const ICON_TRASH ='<svg viewBox="0 0 20 20"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.8 9.5h6.4L14 6"/></svg>';
 
   const state = { tool: 'pen', color: '#1a1a1a', size: 12, opacity: 1, symmetry: false };
   let layers = [];
@@ -398,6 +403,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       row.innerHTML = '<button class="ib" data-act="vis" title="Ein-/ausblenden" aria-label="Ein-/ausblenden">' + (L.visible ? ICON_EYE : ICON_EYE_OFF) + '</button>'
                     + '<span class="grip" title="Zum Sortieren ziehen"><svg viewBox="0 0 10 14"><circle class="dot" cx="3" cy="2.5" r="1.1"/><circle class="dot" cx="7" cy="2.5" r="1.1"/><circle class="dot" cx="3" cy="7" r="1.1"/><circle class="dot" cx="7" cy="7" r="1.1"/><circle class="dot" cx="3" cy="11.5" r="1.1"/><circle class="dot" cx="7" cy="11.5" r="1.1"/></svg></span>'
                     + '<span class="name"></span>'
+                    + '<button class="ib" data-act="menu" title="Weitere Optionen" aria-label="Weitere Optionen">' + ICON_MORE + '</button>'
                     + '<button class="ib" data-act="del" title="Ebene löschen" aria-label="Ebene löschen">' + ICON_TRASH + '</button>';
       row.querySelector('.name').textContent = L.name;
       const grip = row.querySelector('.grip');
@@ -411,6 +417,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       });
       row.addEventListener('click', (ev) => {
         const act = ev.target.closest('button')?.dataset.act;
+        if (act === 'menu') { ev.stopPropagation(); openLayerMenu(i, ev.target.closest('button')); return; }
         if (act === 'vis') { L.visible = !L.visible; L.canvas.style.display = L.visible ? '' : 'none'; renderLayers(); return; }
         if (act === 'del') { deleteLayer(i); return; }
         setActive(i);
@@ -1003,6 +1010,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
   const MENUS = [
     { title: 'Datei', items: [
       { label: 'Öffnen…', key: 'Strg+O', act: 'open' },
+      { label: 'Hintergrundbild laden…', act: 'bgOpen' },
       { label: 'Speichern', key: 'Strg+S', act: 'save' },
       { label: 'Als PNG exportieren', act: 'export' },
       { sep: true },
@@ -1043,6 +1051,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
   function runAction(act) {
     switch (act) {
       case 'open': fileIn.click(); break;
+      case 'bgOpen': bgIn.click(); break;
       case 'save': saveProject(); break;
       case 'export': exportPNG(); break;
       case 'undo': undo(); break;
@@ -1207,6 +1216,81 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     else if (mod && e.key.toLowerCase() === 'c') { e.preventDefault(); copySelection(); }
     else if (mod && e.key.toLowerCase() === 'x') { e.preventDefault(); cutSelection(); }
   });
+
+  // ---------- Ebenen-Optionen ----------
+  const layerMenu = document.getElementById('layerMenu');
+  document.addEventListener('click', () => { layerMenu.hidden = true; });
+
+  function openLayerMenu(i, anchor) {
+    layerMenu.innerHTML = '';
+    const add = (label, fn, disabled) => {
+      const b = document.createElement('button');
+      b.className = 'menu-item';
+      b.textContent = label;
+      b.disabled = !!disabled;
+      b.onclick = (e) => { e.stopPropagation(); layerMenu.hidden = true; fn(); };
+      layerMenu.appendChild(b);
+    };
+    add('Duplizieren', () => duplicateLayer(i));
+    add('Mit darunterliegender zusammenführen', () => mergeDown(i), i === 0);
+    const r = anchor.getBoundingClientRect();
+    layerMenu.style.left = Math.max(8, r.left - 240) + 'px';
+    layerMenu.style.top = Math.min(window.innerHeight - 100, r.top) + 'px';
+    layerMenu.hidden = false;
+  }
+
+  function duplicateLayer(i) {
+    const src = layers[i];
+    if (!src) return;
+    const dup = addLayer(src.name + ' Kopie');
+    dup.ctx.drawImage(src.canvas, 0, 0);
+    dup.opacity = src.opacity;
+    dup.blend = src.blend;
+    dup.visible = src.visible;
+    applyLayerStyle(dup);
+    dup.canvas.style.display = dup.visible ? '' : 'none';
+    moveLayer(layers.indexOf(dup), i + 1);   // direkt über dem Original
+    setActive(layers.indexOf(dup));
+  }
+
+  function mergeDown(i) {
+    if (i <= 0) return;
+    const src = layers[i], dst = layers[i - 1];
+    if (!confirm(`„${src.name}“ mit „${dst.name}“ zusammenführen? Das lässt sich nicht rückgängig machen.`)) return;
+    dst.ctx.save();
+    dst.ctx.globalAlpha = src.opacity;
+    dst.ctx.globalCompositeOperation = src.blend === 'normal' ? 'source-over' : src.blend;
+    dst.ctx.drawImage(src.canvas, 0, 0);
+    dst.ctx.restore();
+    deleteLayer(i);
+    setActive(layers.indexOf(dst));
+  }
+
+  // ---------- Hintergrundbild ----------
+  // Das Bild wird als unterste Ebene eingepasst; darüber liegt eine leere Zeichenebene.
+  const bgIn = document.createElement('input');
+  bgIn.type = 'file';
+  bgIn.accept = 'image/*';
+  bgIn.hidden = true;
+  document.body.appendChild(bgIn);
+  bgIn.onchange = async () => {
+    const f = bgIn.files[0];
+    bgIn.value = '';
+    if (!f) return;
+    try {
+      const url = URL.createObjectURL(f);
+      const img = await loadImage(url);
+      URL.revokeObjectURL(url);
+      const bg = addLayer('Hintergrund');
+      const scale = Math.min(W / img.width, H / img.height);
+      const w = img.width * scale, h = img.height * scale;
+      bg.ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+      moveLayer(layers.indexOf(bg), 0);
+      addLayer('Zeichnung');
+    } catch (err) {
+      alert('Das Bild konnte nicht geladen werden.');
+    }
+  };
 
   // Start: eine leere Ebene
   addLayer('Ebene 1');
