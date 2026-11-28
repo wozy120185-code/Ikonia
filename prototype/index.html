@@ -550,7 +550,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
         pushUndo(layer);
         const orig = { ...sel };
         const piece = liftSelection(layer);
-        const cx = orig.x + orig.w / 2, cy = orig.y + orig.h / 2;
+        const cx = Math.round(orig.x + orig.w / 2), cy = Math.round(orig.y + orig.h / 2);
         drawing = { id: e.pointerId, mode: 'rotate', layer, piece, orig, cx, cy, startAng: Math.atan2(pt.y - cy, pt.x - cx), angle: 0 };
         return;
       }
@@ -597,7 +597,12 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     }
     if (drawing.mode === 'rotate') {
       const pt = toCanvas(e);
-      drawing.angle = Math.atan2(pt.y - drawing.cy, pt.x - drawing.cx) - drawing.startAng;
+      let a = Math.atan2(pt.y - drawing.cy, pt.x - drawing.cx) - drawing.startAng;
+      // Nahe an 15°-Schritten einrasten: exakte Winkel bleiben scharf und verlustfrei
+      const step = Math.PI / 12;
+      const nearest = Math.round(a / step) * step;
+      if (Math.abs(a - nearest) < 0.035) a = nearest;
+      drawing.angle = a;
       floatCtx.clearRect(0, 0, W, H);
       drawRotated(drawing, floatCtx);
       sel = rotatedBox(drawing);
@@ -1192,7 +1197,8 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     ctx.save();
     ctx.translate(d.cx, d.cy);
     ctx.rotate(d.angle);
-    ctx.drawImage(d.piece, -d.orig.w / 2, -d.orig.h / 2, d.orig.w, d.orig.h);
+    // Ganzzahliger Versatz: bei 90°-Schritten liegen die Pixel exakt auf dem Raster
+    ctx.drawImage(d.piece, -Math.floor(d.orig.w / 2), -Math.floor(d.orig.h / 2), d.orig.w, d.orig.h);
     ctx.restore();
   }
 
