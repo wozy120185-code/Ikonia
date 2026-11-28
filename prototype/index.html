@@ -618,7 +618,9 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       { label: 'Auswahl aufheben', key: 'Esc', act: 'deselect' },
       { label: 'Auswahl löschen', key: 'Entf', act: 'deleteSel' },
       { sep: true },
-      { label: 'Ausschneiden, Kopieren, Einfügen', soon: true } ] },
+      { label: 'Ausschneiden', key: 'Strg+X', act: 'cut' },
+      { label: 'Kopieren', key: 'Strg+C', act: 'copy' },
+      { label: 'Einfügen', key: 'Strg+V', act: 'paste' } ] },
     { title: 'Ebene', items: [
       { label: 'Neue Ebene', act: 'addLayer' },
       { label: 'Aktive Ebene löschen', act: 'delLayer' },
@@ -654,6 +656,9 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       case 'selectAll': selectAll(); break;
       case 'deselect': clearSelection(); break;
       case 'deleteSel': deleteSelection(); break;
+      case 'cut': cutSelection(); break;
+      case 'copy': copySelection(); break;
+      case 'paste': pasteClip(); break;
       case 'sym': document.getElementById('sym').click(); break;
     }
   }
@@ -700,6 +705,33 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
   });
   document.addEventListener('click', closeMenus);
 
+  // ---------- Zwischenablage (intern) ----------
+  let clip = null; // {canvas, x, y}
+  function copySelection() {
+    const L = layers[activeIdx];
+    if (!sel || !L) return;
+    const c = document.createElement('canvas');
+    c.width = sel.w; c.height = sel.h;
+    c.getContext('2d').drawImage(L.canvas, sel.x, sel.y, sel.w, sel.h, 0, 0, sel.w, sel.h);
+    clip = { canvas: c, x: sel.x, y: sel.y };
+  }
+  function cutSelection() {
+    if (!sel) return;
+    copySelection();
+    deleteSelection();
+  }
+  function pasteClip() {
+    const L = layers[activeIdx];
+    if (!clip || !L) return;
+    pushUndo(L);
+    // Beim Einfügen um 24 px versetzt, damit die Kopie sichtbar neben dem Original liegt
+    clip.x = Math.min(W - clip.canvas.width, clip.x + 24);
+    clip.y = Math.min(H - clip.canvas.height, clip.y + 24);
+    L.ctx.drawImage(clip.canvas, clip.x, clip.y);
+    sel = { x: clip.x, y: clip.y, w: clip.canvas.width, h: clip.canvas.height };
+    renderSelection();
+  }
+
   // ---------- Tastatur für Auswahl ----------
   document.addEventListener('keydown', (e) => {
     if (e.target.matches && e.target.matches('input, textarea')) return;
@@ -708,6 +740,9 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     else if (e.key === 'Escape') clearSelection();
     else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); selectAll(); }
     else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); clearSelection(); }
+    else if (mod && e.key.toLowerCase() === 'c') { e.preventDefault(); copySelection(); }
+    else if (mod && e.key.toLowerCase() === 'x') { e.preventDefault(); cutSelection(); }
+    else if (mod && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteClip(); }
   });
 
   // Start: eine leere Ebene
