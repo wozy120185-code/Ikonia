@@ -101,6 +101,8 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
 #selBox .hd[data-c=ne]{left:100%;top:0}
 #selBox .hd[data-c=sw]{left:0;top:100%}
 #selBox .hd[data-c=se]{left:100%;top:100%}
+#selBox .rot{position:absolute;left:50%;top:-30px;width:14px;height:14px;border-radius:50%;background:#fff;border:1.5px solid #7c5cff;transform:translate(-50%,-50%);pointer-events:none}
+#selBox .rot::after{content:'';position:absolute;left:50%;top:100%;width:0;height:22px;border-left:1.5px solid #7c5cff}
 
 /* ---------- Farbwähler ---------- */
 .swatch{width:30px;height:30px;border-radius:50%;border:2px solid var(--border);padding:0;cursor:pointer;background:#1a1a1a}
@@ -210,7 +212,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
         <svg viewBox="0 0 20 20"><path d="M5 5h10M10 5v11"/></svg></button>
     </nav>
     <div id="stageWrap">
-      <div id="stage"><canvas id="floatCanvas" width="2048" height="1536"></canvas><div id="sym-guide"></div><div id="selBox"><i class="hd" data-c="nw"></i><i class="hd" data-c="ne"></i><i class="hd" data-c="sw"></i><i class="hd" data-c="se"></i></div></div>
+      <div id="stage"><canvas id="floatCanvas" width="2048" height="1536"></canvas><div id="sym-guide"></div><div id="selBox"><i class="hd" data-c="nw"></i><i class="hd" data-c="ne"></i><i class="hd" data-c="sw"></i><i class="hd" data-c="se"></i><i class="rot"></i></div></div>
     </div>
 
     <aside id="layersPanel">
@@ -544,6 +546,14 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     e.preventDefault();
 
     if (state.tool === 'select') {
+      if (rotHandleAt(pt)) {
+        pushUndo(layer);
+        const orig = { ...sel };
+        const piece = liftSelection(layer);
+        const cx = orig.x + orig.w / 2, cy = orig.y + orig.h / 2;
+        drawing = { id: e.pointerId, mode: 'rotate', layer, piece, orig, cx, cy, startAng: Math.atan2(pt.y - cy, pt.x - cx), angle: 0 };
+        return;
+      }
       const corner = cornerAt(pt);
       if (corner) {
         // Eckgriff: skalieren, Gegenecke bleibt fest
@@ -582,6 +592,15 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     if (!drawing || e.pointerId !== drawing.id) return;
     if (drawing.mode === 'marquee') {
       sel = rectFrom(drawing.start, toCanvas(e));
+      renderSelection();
+      return;
+    }
+    if (drawing.mode === 'rotate') {
+      const pt = toCanvas(e);
+      drawing.angle = Math.atan2(pt.y - drawing.cy, pt.x - drawing.cx) - drawing.startAng;
+      floatCtx.clearRect(0, 0, W, H);
+      drawRotated(drawing, floatCtx);
+      sel = rotatedBox(drawing);
       renderSelection();
       return;
     }
@@ -627,6 +646,10 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     if (drawing.mode === 'move' || drawing.mode === 'scale') {
       // Pixel an der neuen Position und Größe ablegen
       drawing.layer.ctx.drawImage(drawing.piece, sel.x, sel.y, sel.w, sel.h);
+      floatCtx.clearRect(0, 0, W, H);
+      floatEl.style.display = 'none';
+    } else if (drawing.mode === 'rotate') {
+      drawRotated(drawing, drawing.layer.ctx);
       floatCtx.clearRect(0, 0, W, H);
       floatEl.style.display = 'none';
     } else if (drawing.mode === 'marquee') {
@@ -1155,6 +1178,36 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     if (m && m !== openMenu) { closeMenus(); m.classList.add('open'); openMenu = m; }
   });
   document.addEventListener('click', closeMenus);
+
+  // ---------- Drehen ----------
+  // Der Drehgriff sitzt 30 CSS-Pixel über der Oberkante; umgerechnet in Pixel der Zeichenfläche
+  function rotHandleAt(pt) {
+    if (!sel) return false;
+    const k = W / stage.getBoundingClientRect().width;
+    return Math.hypot(pt.x - (sel.x + sel.w / 2), pt.y - (sel.y - 30 * k)) <= HANDLE_R;
+  }
+
+  // Ausgangsstück um seine Mitte gedreht zeichnen (immer vom Original aus, damit nichts unscharf wird)
+  function drawRotated(d, ctx) {
+    ctx.save();
+    ctx.translate(d.cx, d.cy);
+    ctx.rotate(d.angle);
+    ctx.drawImage(d.piece, -d.orig.w / 2, -d.orig.h / 2, d.orig.w, d.orig.h);
+    ctx.restore();
+  }
+
+  // Umschließendes Rechteck des gedrehten Stücks wird die neue Auswahl
+  function rotatedBox(d) {
+    const hw = d.orig.w / 2, hh = d.orig.h / 2;
+    const cos = Math.cos(d.angle), sin = Math.sin(d.angle);
+    const xs = [], ys = [];
+    for (const [x, y] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) {
+      xs.push(d.cx + x * cos - y * sin);
+      ys.push(d.cy + x * sin + y * cos);
+    }
+    const x0 = Math.min(...xs), y0 = Math.min(...ys);
+    return { x: Math.round(x0), y: Math.round(y0), w: Math.round(Math.max(...xs) - x0), h: Math.round(Math.max(...ys) - y0) };
+  }
 
   // ---------- Skalieren über Eckgriffe ----------
   const HANDLE_R = 40;   // Trefferradius in Pixeln der Zeichenfläche (groß genug für den Finger)
