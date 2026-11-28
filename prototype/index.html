@@ -222,7 +222,7 @@ input[type=range]{accent-color:var(--accent)}
     if (drawing || activeIdx < 0) return;
     const layer = layers[activeIdx];
     if (!layer.visible) return;
-    stage.setPointerCapture(e.pointerId);
+    try { stage.setPointerCapture(e.pointerId); } catch (_) { /* Zeiger ohne Capture-Unterstützung */ }
     pushUndo(layer);
     const pt = toCanvas(e);
     drawing = { id: e.pointerId, layer, last: pt };
