@@ -18,9 +18,9 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke
 svg .dot{fill:currentColor;stroke:none}
 
 /* ---------- Layout ---------- */
-#app{display:grid;grid-template-rows:56px 1fr 30px;height:100%}
+#app{display:grid;grid-template-rows:30px 52px 1fr 30px;height:100%}
 #toolbar{display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--border);min-width:0}
-#main{display:grid;grid-template-columns:1fr 264px;min-height:0}
+#main{display:grid;grid-template-columns:56px 1fr 264px;min-height:0}
 #statusbar{display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--surface);border-top:1px solid var(--border);color:var(--muted);font-size:12px}
 .brand{font-weight:650;letter-spacing:.2px;margin-right:4px;white-space:nowrap}
 .brand small{color:var(--muted);font-weight:500;margin-left:6px}
@@ -51,7 +51,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
 /* ---------- Arbeitsfläche ---------- */
 #stageWrap{display:flex;align-items:center;justify-content:center;padding:28px;min-width:0;min-height:0;overflow:hidden;
   background:radial-gradient(circle at 50% 40%, #1c1c22 0%, var(--bg) 70%)}
-#stage{position:relative;aspect-ratio:2048/1536;width:min(100%,calc((100vh - 114px) * 4 / 3));background:#fff;border-radius:3px;
+#stage{position:relative;aspect-ratio:2048/1536;width:min(100%,calc((100vh - 170px) * 4 / 3));background:#fff;border-radius:3px;
   box-shadow:0 0 0 1px #0006,0 18px 50px #0008;touch-action:none;cursor:crosshair}
 #stage canvas{position:absolute;inset:0;width:100%;height:100%}
 #sym-guide{position:absolute;top:0;bottom:0;left:50%;border-left:1px dashed #7c5cffaa;pointer-events:none;display:none}
@@ -73,6 +73,25 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
 .layer.hidden .name{color:var(--muted)}
 .empty{color:var(--muted);text-align:center;padding:20px 0}
 
+/* ---------- Menüleiste ---------- */
+#menubar{display:flex;align-items:center;gap:2px;padding:0 8px;background:var(--bg);border-bottom:1px solid var(--border);position:relative;z-index:20}
+.menu{position:relative}
+.menu-title{background:none;border:0;color:var(--text);height:26px;padding:0 10px;border-radius:6px;cursor:pointer;font:inherit}
+.menu-title:hover,.menu.open .menu-title{background:#2a2a33}
+.menu-list{display:none;position:absolute;top:100%;left:0;min-width:260px;margin-top:4px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:5px;box-shadow:0 12px 32px #0009}
+.menu.open .menu-list{display:block}
+.menu-item{display:flex;justify-content:space-between;align-items:center;gap:24px;width:100%;background:none;border:0;color:var(--text);padding:7px 10px;border-radius:6px;cursor:pointer;font:inherit;text-align:left}
+.menu-item:hover:not(:disabled){background:var(--accent)}
+.menu-item:disabled{color:var(--muted);cursor:default}
+.menu-item kbd{font:inherit;color:var(--muted);font-size:12px}
+.menu-sep{height:1px;background:var(--border);margin:5px 6px}
+
+/* ---------- Werkzeugkasten links ---------- */
+#toolrail{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0;background:var(--surface);border-right:1px solid var(--border);overflow:auto}
+.rail-sep{width:28px;height:1px;background:var(--border);margin:4px 0;flex:none}
+.ib:disabled{opacity:.35;cursor:default}
+.ib:disabled:hover{background:transparent;color:var(--muted)}
+
 /* ---------- Statusleiste ---------- */
 #stTool{color:var(--text)}
 #stSym.on{color:var(--accent)}
@@ -80,21 +99,9 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
 </head>
 <body>
 <div id="app">
+  <nav id="menubar" aria-label="Menü"></nav>
   <header id="toolbar">
     <div class="brand">Ikonia<small>Prototyp</small></div>
-
-    <div class="group" role="radiogroup" aria-label="Werkzeug">
-      <button class="ib on" data-tool="pen" title="Pinsel" aria-label="Pinsel">
-        <svg viewBox="0 0 20 20"><path d="M3 17l3.5-1 9-9a2 2 0 0 0-3-3l-9 9L3 17z"/></svg></button>
-      <button class="ib" data-tool="soft" title="Weicher Pinsel" aria-label="Weicher Pinsel">
-        <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" opacity=".35"/><circle cx="10" cy="10" r="3.5"/></svg></button>
-      <button class="ib" data-tool="chalk" title="Kreide" aria-label="Kreide">
-        <svg viewBox="0 0 20 20"><circle class="dot" cx="5.5" cy="6" r=".9"/><circle class="dot" cx="9" cy="5" r=".9"/><circle class="dot" cx="13.5" cy="7" r=".9"/><circle class="dot" cx="7" cy="10" r=".9"/><circle class="dot" cx="11.5" cy="11" r=".9"/><circle class="dot" cx="15" cy="12.5" r=".9"/><circle class="dot" cx="6" cy="14.5" r=".9"/><circle class="dot" cx="10" cy="15.5" r=".9"/></svg></button>
-      <button class="ib" data-tool="eraser" title="Radierer" aria-label="Radierer">
-        <svg viewBox="0 0 20 20"><path d="M4 13.5l6.5-7.5 5 5-4.5 5H6.5z"/><path d="M9 17h8"/></svg></button>
-    </div>
-
-    <div class="divider"></div>
 
     <div class="field"><input type="color" id="color" value="#1a1a1a" title="Farbe" aria-label="Farbe"></div>
     <div class="field">Größe <input type="range" id="size" min="1" max="200" value="12" aria-label="Größe"><output id="sizeVal">12</output></div>
@@ -124,6 +131,27 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
   </header>
 
   <main id="main">
+    <nav id="toolrail" aria-label="Werkzeuge">
+      <button class="ib on" data-tool="pen" title="Pinsel" aria-label="Pinsel">
+        <svg viewBox="0 0 20 20"><path d="M3 17l3.5-1 9-9a2 2 0 0 0-3-3l-9 9L3 17z"/></svg></button>
+      <button class="ib" data-tool="soft" title="Weicher Pinsel" aria-label="Weicher Pinsel">
+        <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" opacity=".35"/><circle cx="10" cy="10" r="3.5"/></svg></button>
+      <button class="ib" data-tool="chalk" title="Kreide" aria-label="Kreide">
+        <svg viewBox="0 0 20 20"><circle class="dot" cx="5.5" cy="6" r=".9"/><circle class="dot" cx="9" cy="5" r=".9"/><circle class="dot" cx="13.5" cy="7" r=".9"/><circle class="dot" cx="7" cy="10" r=".9"/><circle class="dot" cx="11.5" cy="11" r=".9"/><circle class="dot" cx="15" cy="12.5" r=".9"/><circle class="dot" cx="6" cy="14.5" r=".9"/><circle class="dot" cx="10" cy="15.5" r=".9"/></svg></button>
+      <button class="ib" data-tool="eraser" title="Radierer" aria-label="Radierer">
+        <svg viewBox="0 0 20 20"><path d="M4 13.5l6.5-7.5 5 5-4.5 5H6.5z"/><path d="M9 17h8"/></svg></button>
+      <span class="rail-sep"></span>
+      <button class="ib" disabled title="Auswahl (bald)" aria-label="Auswahl (bald)">
+        <svg viewBox="0 0 20 20"><rect x="4" y="4" width="12" height="12" stroke-dasharray="2 2"/></svg></button>
+      <button class="ib" disabled title="Verschieben (bald)" aria-label="Verschieben (bald)">
+        <svg viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></svg></button>
+      <button class="ib" disabled title="Füllen (bald)" aria-label="Füllen (bald)">
+        <svg viewBox="0 0 20 20"><path d="M5 9l5-5 5 5-5 5z"/><path d="M15.5 13.5c0 1.1-.8 2-1.7 2s-1.7-.9-1.7-2c0-1 1.7-2.7 1.7-2.7s1.7 1.7 1.7 2.7z"/></svg></button>
+      <button class="ib" disabled title="Pipette (bald)" aria-label="Pipette (bald)">
+        <svg viewBox="0 0 20 20"><path d="M12.5 4.5l3 3-7 7-3-3z"/><path d="M5.5 14.5l-1.5 1.5"/></svg></button>
+      <button class="ib" disabled title="Text (bald)" aria-label="Text (bald)">
+        <svg viewBox="0 0 20 20"><path d="M5 5h10M10 5v11"/></svg></button>
+    </nav>
     <div id="stageWrap">
       <div id="stage"><div id="sym-guide"></div></div>
     </div>
@@ -489,6 +517,98 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     if (k === 's') { e.preventDefault(); saveProject(); }
     else if (k === 'o') { e.preventDefault(); fileIn.click(); }
   });
+
+  // ---------- Menüleiste ----------
+  const MENUS = [
+    { title: 'Datei', items: [
+      { label: 'Öffnen…', key: 'Strg+O', act: 'open' },
+      { label: 'Speichern', key: 'Strg+S', act: 'save' },
+      { label: 'Als PNG exportieren', act: 'export' },
+      { sep: true },
+      { label: 'Neu', soon: true } ] },
+    { title: 'Bearbeiten', items: [
+      { label: 'Rückgängig', key: 'Strg+Z', act: 'undo' },
+      { label: 'Wiederholen', key: 'Strg+Umschalt+Z', act: 'redo' },
+      { sep: true },
+      { label: 'Aktive Ebene leeren', act: 'clear' },
+      { label: 'Ausschneiden, Kopieren, Einfügen', soon: true } ] },
+    { title: 'Ebene', items: [
+      { label: 'Neue Ebene', act: 'addLayer' },
+      { label: 'Aktive Ebene löschen', act: 'delLayer' },
+      { label: 'Ein-/ausblenden', act: 'toggleLayer' },
+      { sep: true },
+      { label: 'Ebenenfilter', soon: true } ] },
+    { title: 'Ansicht', items: [
+      { label: 'Symmetrie umschalten', act: 'sym' },
+      { label: 'Zoom und Drehung', soon: true } ] },
+    { title: 'Filter', items: [
+      { label: 'Weichzeichnen, Schärfen, Farbe…', soon: true } ] },
+    { title: 'Hilfe', items: [
+      { label: 'Tastenkürzel', soon: true } ] },
+  ];
+
+  function runAction(act) {
+    switch (act) {
+      case 'open': fileIn.click(); break;
+      case 'save': saveProject(); break;
+      case 'export': exportPNG(); break;
+      case 'undo': undo(); break;
+      case 'redo': redo(); break;
+      case 'clear': document.getElementById('clear').click(); break;
+      case 'addLayer': addLayer(); break;
+      case 'delLayer': if (activeIdx >= 0) deleteLayer(activeIdx); break;
+      case 'toggleLayer': {
+        const L = layers[activeIdx]; if (!L) break;
+        L.visible = !L.visible;
+        L.canvas.style.display = L.visible ? '' : 'none';
+        renderLayers();
+        break;
+      }
+      case 'sym': document.getElementById('sym').click(); break;
+    }
+  }
+
+  const menubar = document.getElementById('menubar');
+  let openMenu = null;
+  const closeMenus = () => { if (openMenu) { openMenu.classList.remove('open'); openMenu = null; } };
+
+  MENUS.forEach(m => {
+    const wrap = document.createElement('div');
+    wrap.className = 'menu';
+    const title = document.createElement('button');
+    title.className = 'menu-title';
+    title.textContent = m.title;
+    const list = document.createElement('div');
+    list.className = 'menu-list';
+    m.items.forEach(it => {
+      if (it.sep) { const s = document.createElement('div'); s.className = 'menu-sep'; list.appendChild(s); return; }
+      const b = document.createElement('button');
+      b.className = 'menu-item';
+      const label = document.createElement('span');
+      label.textContent = it.label + (it.soon ? ' (bald)' : '');
+      const key = document.createElement('kbd');
+      key.textContent = it.key || '';
+      b.append(label, key);
+      if (it.soon) b.disabled = true;
+      else b.onclick = (e) => { e.stopPropagation(); closeMenus(); runAction(it.act); };
+      list.appendChild(b);
+    });
+    title.onclick = (e) => {
+      e.stopPropagation();
+      const was = openMenu === wrap;
+      closeMenus();
+      if (!was) { wrap.classList.add('open'); openMenu = wrap; }
+    };
+    wrap.append(title, list);
+    menubar.appendChild(wrap);
+  });
+  // Solange ein Menü offen ist, öffnet ein Hover das Nachbarmenü
+  menubar.addEventListener('mouseover', (e) => {
+    if (!openMenu) return;
+    const m = e.target.closest('.menu');
+    if (m && m !== openMenu) { closeMenus(); m.classList.add('open'); openMenu = m; }
+  });
+  document.addEventListener('click', closeMenus);
 
   // Start: eine leere Ebene
   addLayer('Ebene 1');
