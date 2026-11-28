@@ -204,9 +204,9 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
         <svg viewBox="0 0 20 20"><rect x="4" y="4" width="12" height="12" stroke-dasharray="2 2"/></svg></button>
       <button class="ib" disabled title="Verschieben (bald)" aria-label="Verschieben (bald)">
         <svg viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></svg></button>
-      <button class="ib" disabled title="Füllen (bald)" aria-label="Füllen (bald)">
+      <button class="ib" data-tool="fill" title="Füllen" aria-label="Füllen">
         <svg viewBox="0 0 20 20"><path d="M5 9l5-5 5 5-5 5z"/><path d="M15.5 13.5c0 1.1-.8 2-1.7 2s-1.7-.9-1.7-2c0-1 1.7-2.7 1.7-2.7s1.7 1.7 1.7 2.7z"/></svg></button>
-      <button class="ib" disabled title="Pipette (bald)" aria-label="Pipette (bald)">
+      <button class="ib" data-tool="eyedrop" title="Pipette" aria-label="Pipette">
         <svg viewBox="0 0 20 20"><path d="M12.5 4.5l3 3-7 7-3-3z"/><path d="M5.5 14.5l-1.5 1.5"/></svg></button>
       <button class="ib" disabled title="Text (bald)" aria-label="Text (bald)">
         <svg viewBox="0 0 20 20"><path d="M5 5h10M10 5v11"/></svg></button>
@@ -280,7 +280,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
   const floatCtx = floatEl.getContext('2d');
   const selBox = document.getElementById('selBox');
 
-  const TOOL_NAMES = { pen: 'Pinsel', soft: 'Weicher Pinsel', chalk: 'Kreide', eraser: 'Radierer', select: 'Auswahl' };
+  const TOOL_NAMES = { pen: 'Pinsel', soft: 'Weicher Pinsel', chalk: 'Kreide', eraser: 'Radierer', select: 'Auswahl', fill: 'Füllen', eyedrop: 'Pipette' };
   const ICON_EYE = '<svg viewBox="0 0 20 20"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2.5"/></svg>';
   const ICON_EYE_OFF = '<svg viewBox="0 0 20 20"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2.5"/><path d="M3 3l14 14"/></svg>';
   const ICON_MORE = '<svg viewBox="0 0 20 20"><circle class="dot" cx="5" cy="10" r="1.3"/><circle class="dot" cx="10" cy="10" r="1.3"/><circle class="dot" cx="15" cy="10" r="1.3"/></svg>';
@@ -545,6 +545,18 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     const pt = toCanvas(e);
     e.preventDefault();
 
+    if (state.tool === 'fill') {
+      pushUndo(layer);
+      floodFill(layer, Math.floor(toCanvas(e).x), Math.floor(toCanvas(e).y));
+      e.preventDefault();
+      return;
+    }
+    if (state.tool === 'eyedrop') {
+      const pt = toCanvas(e);
+      setColorHex(sampleComposite(Math.floor(pt.x), Math.floor(pt.y)), false);
+      e.preventDefault();
+      return;
+    }
     if (state.tool === 'select') {
       if (rotHandleAt(pt)) {
         pushUndo(layer);
@@ -1183,6 +1195,59 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     if (m && m !== openMenu) { closeMenus(); m.classList.add('open'); openMenu = m; }
   });
   document.addEventListener('click', closeMenus);
+
+  // ---------- Füllen und Pipette ----------
+  const FILL_TOLERANCE = 24;   // wie stark sich eine Farbe vom Startpunkt unterscheiden darf (RGBA)
+
+  // Flächenfüllung: alle zusammenhängenden Pixel mit ähnlicher Farbe wie der Startpunkt
+  function floodFill(layer, sx, sy) {
+    if (sx < 0 || sy < 0 || sx >= W || sy >= H) return;
+    const img = layer.ctx.getImageData(0, 0, W, H);
+    const d = img.data;
+    const start = sy * W + sx;
+    const tr = d[start * 4], tg = d[start * 4 + 1], tb = d[start * 4 + 2], ta = d[start * 4 + 3];
+    const [fr, fg, fb] = fromHex(state.color);
+    const fa = Math.round(state.opacity * 255);
+    const limit = FILL_TOLERANCE * FILL_TOLERANCE * 4;
+    const near = (p) => {
+      const dr = d[p] - tr, dg = d[p + 1] - tg, db = d[p + 2] - tb, da = d[p + 3] - ta;
+      return dr * dr + dg * dg + db * db + da * da <= limit;
+    };
+    const seen = new Uint8Array(W * H);
+    const stack = new Int32Array(W * H);
+    let sp = 0;
+    seen[start] = 1;
+    stack[sp++] = start;
+    while (sp > 0) {
+      const q = stack[--sp];
+      const p = q * 4;
+      if (!near(p)) continue;
+      d[p] = fr; d[p + 1] = fg; d[p + 2] = fb; d[p + 3] = fa;
+      const x = q % W, y = (q - x) / W;
+      if (x > 0 && !seen[q - 1]) { seen[q - 1] = 1; stack[sp++] = q - 1; }
+      if (x < W - 1 && !seen[q + 1]) { seen[q + 1] = 1; stack[sp++] = q + 1; }
+      if (y > 0 && !seen[q - W]) { seen[q - W] = 1; stack[sp++] = q - W; }
+      if (y < H - 1 && !seen[q + W]) { seen[q + W] = 1; stack[sp++] = q + W; }
+    }
+    layer.ctx.putImageData(img, 0, 0);
+  }
+
+  // Farbe wie auf dem Bildschirm: alle sichtbaren Ebenen über Weiß zusammengesetzt
+  function sampleComposite(x, y) {
+    if (x < 0 || y < 0 || x >= W || y >= H) return state.color;
+    const c = makeCanvas();
+    const cx = c.getContext('2d');
+    cx.fillStyle = '#fff';
+    cx.fillRect(0, 0, W, H);
+    for (const L of layers) {
+      if (!L.visible) continue;
+      cx.globalAlpha = L.opacity;
+      cx.globalCompositeOperation = L.blend === 'normal' ? 'source-over' : L.blend;
+      cx.drawImage(L.canvas, 0, 0);
+    }
+    const p = cx.getImageData(x, y, 1, 1).data;
+    return toHex([p[0], p[1], p[2]]);
+  }
 
   // ---------- Drehen ----------
   // Der Drehgriff sitzt 30 CSS-Pixel über der Oberkante; umgerechnet in Pixel der Zeichenfläche
