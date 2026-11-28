@@ -360,6 +360,14 @@
       PE('pointerup', 350, 500, 'touch', { width: 12, height: 12 });
       assert(count() > nachStift, 'Finger zeichnet nach Pause nicht');
     }],
+    ['Gesperrte Ebene lässt sich nicht bemalen', async () => {
+      menu(2, 'Ebene sperren');
+      stroke(200, 300, 400, 300);
+      eq(count(), 0, 'gesperrte Ebene');
+      menu(2, 'Ebene sperren');
+      stroke(200, 300, 400, 300);
+      assert(count() > 0, 'nach Entsperren zeichnet die Ebene nicht');
+    }],
   ];
 
   // Zeiger-Ereignis mit beliebigem Typ (Stift, Finger, Maus) an der Zeichenfläche

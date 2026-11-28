@@ -434,7 +434,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
   function selectAll() { sel = { x: 0, y: 0, w: W, h: H }; renderSelection(); }
   function deleteSelection() {
     const L = layers[activeIdx];
-    if (!sel || !L) return;
+    if (!sel || !L || L.locked) return;
     pushUndo(L);
     L.ctx.clearRect(sel.x, sel.y, sel.w, sel.h);
   }
@@ -459,7 +459,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
                     + '<span class="name"></span>'
                     + '<button class="ib" data-act="menu" title="Weitere Optionen" aria-label="Weitere Optionen">' + ICON_MORE + '</button>'
                     + '<button class="ib" data-act="del" title="Ebene löschen" aria-label="Ebene löschen">' + ICON_TRASH + '</button>';
-      row.querySelector('.name').textContent = L.name;
+      row.querySelector('.name').textContent = (L.locked ? '🔒 ' : '') + L.name;
       const grip = row.querySelector('.grip');
       grip.addEventListener('click', (ev) => ev.stopPropagation());
       grip.addEventListener('pointerdown', (ev) => {
@@ -610,6 +610,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     if (drawing || activeIdx < 0) return;
     const layer = layers[activeIdx];
     if (!layer.visible) return;
+    if (layer.locked && state.tool !== 'eyedrop') return;   // gesperrte Ebene: nur Pipette
     try { stage.setPointerCapture(e.pointerId); } catch (_) { /* Zeiger ohne Capture-Unterstützung */ }
     const pt = toCanvas(e);
     e.preventDefault();
@@ -829,6 +830,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
         visible: L.visible,
         opacity: L.opacity,
         blend: L.blend,
+        locked: !!L.locked,
         png: L.canvas.toDataURL('image/png')
       }))
     };
@@ -874,6 +876,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       layer.opacity = Math.min(1, Math.max(0, Number(l.opacity) || 1));
       layer.canvas.style.display = layer.visible ? '' : 'none';
       layer.blend = typeof l.blend === 'string' ? l.blend : 'normal';
+      layer.locked = !!l.locked;
       applyLayerStyle(layer);
     });
     activeIdx = layers.length - 1;
@@ -922,7 +925,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
 
   function applyFilter(name) {
     const L = layers[activeIdx];
-    if (!L) return;
+    if (!L || L.locked) return;
     const rect = sel ? { ...sel } : { x: 0, y: 0, w: W, h: H };
     if (rect.w < 1 || rect.h < 1) return;
     pushUndo(L);
@@ -1186,7 +1189,8 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       { label: 'Aktive Ebene löschen', act: 'delLayer' },
       { label: 'Ein-/ausblenden', act: 'toggleLayer' },
       { sep: true },
-      { label: 'Ebenenfilter', soon: true } ] },
+      { label: 'Ebene sperren / entsperren', act: 'lockLayer' },
+      { label: 'Ebene umbenennen…', act: 'renameLayer' } ] },
     { title: 'Ansicht', items: [
       { label: 'Symmetrie umschalten', act: 'sym' },
       { label: 'Vergrößern', key: 'Strg++', act: 'zoomIn' },
@@ -1209,6 +1213,8 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       case 'open': fileIn.click(); break;
       case 'bgOpen': bgIn.click(); break;
       case 'newDoc': newDocument(); break;
+      case 'lockLayer': lockLayer(); break;
+      case 'renameLayer': renameLayer(); break;
       case 'help': openHelp(); break;
       case 'save': saveProject(); break;
       case 'export': exportPNG(); break;
@@ -1290,7 +1296,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
 
   function startText(pt) {
     const layer = layers[activeIdx];
-    if (!layer || !layer.visible) return;
+    if (!layer || !layer.visible || layer.locked) return;
     commitText();
     const fontCanvas = Math.max(8, state.size * 3);   // Schriftgröße in Pixeln der Zeichenfläche
     const input = document.createElement('input');
@@ -1617,6 +1623,24 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       alert('Das Bild konnte nicht geladen werden.');
     }
   };
+
+  // ---------- Ebene sperren und umbenennen ----------
+  function lockLayer() {
+    const L = layers[activeIdx];
+    if (!L) return;
+    L.locked = !L.locked;
+    renderLayers();
+  }
+
+  function renameLayer() {
+    const L = layers[activeIdx];
+    if (!L) return;
+    const name = prompt('Neuer Name der Ebene:', L.name);
+    if (name && name.trim()) {
+      L.name = name.trim().slice(0, 40);
+      renderLayers();
+    }
+  }
 
   // ---------- Neu und Hilfe ----------
   function newDocument() {
