@@ -92,6 +92,10 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
 .ib:disabled{opacity:.35;cursor:default}
 .ib:disabled:hover{background:transparent;color:var(--muted)}
 
+/* ---------- Auswahl ---------- */
+#selBox{position:absolute;display:none;border:1.5px dashed #fff;box-shadow:0 0 0 1px #000a;pointer-events:none}
+#floatCanvas{display:none;pointer-events:none}
+
 /* ---------- Statusleiste ---------- */
 #stTool{color:var(--text)}
 #stSym.on{color:var(--accent)}
@@ -141,7 +145,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       <button class="ib" data-tool="eraser" title="Radierer" aria-label="Radierer">
         <svg viewBox="0 0 20 20"><path d="M4 13.5l6.5-7.5 5 5-4.5 5H6.5z"/><path d="M9 17h8"/></svg></button>
       <span class="rail-sep"></span>
-      <button class="ib" disabled title="Auswahl (bald)" aria-label="Auswahl (bald)">
+      <button class="ib" data-tool="select" title="Auswahl (Strg+A: alles)" aria-label="Auswahl">
         <svg viewBox="0 0 20 20"><rect x="4" y="4" width="12" height="12" stroke-dasharray="2 2"/></svg></button>
       <button class="ib" disabled title="Verschieben (bald)" aria-label="Verschieben (bald)">
         <svg viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></svg></button>
@@ -153,7 +157,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
         <svg viewBox="0 0 20 20"><path d="M5 5h10M10 5v11"/></svg></button>
     </nav>
     <div id="stageWrap">
-      <div id="stage"><div id="sym-guide"></div></div>
+      <div id="stage"><canvas id="floatCanvas" width="2048" height="1536"></canvas><div id="sym-guide"></div><div id="selBox"></div></div>
     </div>
 
     <aside id="layersPanel">
@@ -189,8 +193,11 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
   const stage = document.getElementById('stage');
   const guide = document.getElementById('sym-guide');
   const layerList = document.getElementById('layerList');
+  const floatEl = document.getElementById('floatCanvas');
+  const floatCtx = floatEl.getContext('2d');
+  const selBox = document.getElementById('selBox');
 
-  const TOOL_NAMES = { pen: 'Pinsel', soft: 'Weicher Pinsel', chalk: 'Kreide', eraser: 'Radierer' };
+  const TOOL_NAMES = { pen: 'Pinsel', soft: 'Weicher Pinsel', chalk: 'Kreide', eraser: 'Radierer', select: 'Auswahl' };
   const ICON_EYE = '<svg viewBox="0 0 20 20"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2.5"/></svg>';
   const ICON_EYE_OFF = '<svg viewBox="0 0 20 20"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2.5"/><path d="M3 3l14 14"/></svg>';
   const ICON_TRASH = '<svg viewBox="0 0 20 20"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.8 9.5h6.4L14 6"/></svg>';
@@ -202,6 +209,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
   const undoStack = [];
   const redoStack = [];
   let drawing = null;
+  let sel = null; // Auswahl als {x, y, w, h} in Pixeln, oder null
 
   const makeCanvas = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
 
@@ -219,9 +227,10 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
   function addLayer(name) {
     const canvas = makeCanvas();
     const layer = { id: nextId++, name: name || `Ebene ${nextId - 1}`, canvas, ctx: canvas.getContext('2d'), visible: true, opacity: 1 };
-    stage.insertBefore(canvas, guide);
+    stage.insertBefore(canvas, floatEl);
     layers.push(layer);
     activeIdx = layers.length - 1;
+    clearSelection();
     renderLayers();
     return layer;
   }
@@ -235,7 +244,30 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     renderLayers();
   }
 
-  function setActive(i) { activeIdx = i; renderLayers(); }
+  function setActive(i) { activeIdx = i; clearSelection(); renderLayers(); }
+
+  // ---------- Auswahl ----------
+  function renderSelection() {
+    if (!sel) { selBox.style.display = 'none'; return; }
+    selBox.style.display = 'block';
+    selBox.style.left = (sel.x / W * 100) + '%';
+    selBox.style.top = (sel.y / H * 100) + '%';
+    selBox.style.width = (sel.w / W * 100) + '%';
+    selBox.style.height = (sel.h / H * 100) + '%';
+  }
+  function clearSelection() { sel = null; renderSelection(); }
+  function selectAll() { sel = { x: 0, y: 0, w: W, h: H }; renderSelection(); }
+  function deleteSelection() {
+    const L = layers[activeIdx];
+    if (!sel || !L) return;
+    pushUndo(L);
+    L.ctx.clearRect(sel.x, sel.y, sel.w, sel.h);
+  }
+  function rectFrom(a, b) {
+    const x0 = Math.max(0, Math.min(a.x, b.x)), y0 = Math.max(0, Math.min(a.y, b.y));
+    const x1 = Math.min(W, Math.max(a.x, b.x)), y1 = Math.min(H, Math.max(a.y, b.y));
+    return { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) };
+  }
 
   function renderLayers() {
     layerList.innerHTML = '';
@@ -363,15 +395,52 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     const layer = layers[activeIdx];
     if (!layer.visible) return;
     try { stage.setPointerCapture(e.pointerId); } catch (_) { /* Zeiger ohne Capture-Unterstützung */ }
-    pushUndo(layer);
     const pt = toCanvas(e);
-    drawing = { id: e.pointerId, layer, last: pt };
-    stampAt(layer.ctx, pt);
     e.preventDefault();
+
+    if (state.tool === 'select') {
+      const inside = sel && pt.x >= sel.x && pt.x < sel.x + sel.w && pt.y >= sel.y && pt.y < sel.y + sel.h;
+      if (inside) {
+        // Auswahl verschieben: Pixel aus der Ebene abheben und im Float-Canvas zeigen
+        pushUndo(layer);
+        const piece = document.createElement('canvas');
+        piece.width = sel.w; piece.height = sel.h;
+        piece.getContext('2d').drawImage(layer.canvas, sel.x, sel.y, sel.w, sel.h, 0, 0, sel.w, sel.h);
+        layer.ctx.clearRect(sel.x, sel.y, sel.w, sel.h);
+        drawing = { id: e.pointerId, mode: 'move', layer, piece, start: pt, origin: { x: sel.x, y: sel.y } };
+        floatCtx.clearRect(0, 0, W, H);
+        floatCtx.drawImage(piece, sel.x, sel.y);
+        floatEl.style.display = 'block';
+      } else {
+        // Neue Auswahl aufziehen
+        drawing = { id: e.pointerId, mode: 'marquee', start: pt };
+        sel = null;
+        renderSelection();
+      }
+      return;
+    }
+
+    pushUndo(layer);
+    drawing = { id: e.pointerId, mode: 'draw', layer, last: pt };
+    stampAt(layer.ctx, pt);
   });
 
   stage.addEventListener('pointermove', (e) => {
     if (!drawing || e.pointerId !== drawing.id) return;
+    if (drawing.mode === 'marquee') {
+      sel = rectFrom(drawing.start, toCanvas(e));
+      renderSelection();
+      return;
+    }
+    if (drawing.mode === 'move') {
+      const pt = toCanvas(e);
+      sel.x = drawing.origin.x + Math.round(pt.x - drawing.start.x);
+      sel.y = drawing.origin.y + Math.round(pt.y - drawing.start.y);
+      floatCtx.clearRect(0, 0, W, H);
+      floatCtx.drawImage(drawing.piece, sel.x, sel.y);
+      renderSelection();
+      return;
+    }
     const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     for (const ev of (list.length ? list : [e])) {
       const pt = toCanvas(ev);
@@ -380,7 +449,19 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     }
   });
 
-  const endStroke = (e) => { if (drawing && e.pointerId === drawing.id) drawing = null; };
+  const endStroke = (e) => {
+    if (!drawing || e.pointerId !== drawing.id) return;
+    if (drawing.mode === 'move') {
+      // Pixel an der neuen Position ablegen
+      drawing.layer.ctx.drawImage(drawing.piece, sel.x, sel.y);
+      floatCtx.clearRect(0, 0, W, H);
+      floatEl.style.display = 'none';
+    } else if (drawing.mode === 'marquee') {
+      if (sel && (sel.w < 2 || sel.h < 2)) sel = null;
+      renderSelection();
+    }
+    drawing = null;
+  };
   stage.addEventListener('pointerup', endStroke);
   stage.addEventListener('pointercancel', endStroke);
   stage.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -388,6 +469,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
   // ---------- Werkzeuge & Regler ----------
   document.querySelectorAll('[data-tool]').forEach(btn => btn.onclick = () => {
     state.tool = btn.dataset.tool;
+    stage.style.cursor = state.tool === 'select' ? 'default' : 'crosshair';
     document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b === btn));
     updateStatus();
   });
@@ -487,6 +569,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     for (const L of layers) L.canvas.remove();
     layers = [];
     activeIdx = -1;
+    clearSelection();
     undoStack.length = 0;
     redoStack.length = 0;
 
@@ -531,6 +614,10 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       { label: 'Wiederholen', key: 'Strg+Umschalt+Z', act: 'redo' },
       { sep: true },
       { label: 'Aktive Ebene leeren', act: 'clear' },
+      { label: 'Alles auswählen', key: 'Strg+A', act: 'selectAll' },
+      { label: 'Auswahl aufheben', key: 'Esc', act: 'deselect' },
+      { label: 'Auswahl löschen', key: 'Entf', act: 'deleteSel' },
+      { sep: true },
       { label: 'Ausschneiden, Kopieren, Einfügen', soon: true } ] },
     { title: 'Ebene', items: [
       { label: 'Neue Ebene', act: 'addLayer' },
@@ -564,6 +651,9 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
         renderLayers();
         break;
       }
+      case 'selectAll': selectAll(); break;
+      case 'deselect': clearSelection(); break;
+      case 'deleteSel': deleteSelection(); break;
       case 'sym': document.getElementById('sym').click(); break;
     }
   }
@@ -609,6 +699,16 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     if (m && m !== openMenu) { closeMenus(); m.classList.add('open'); openMenu = m; }
   });
   document.addEventListener('click', closeMenus);
+
+  // ---------- Tastatur für Auswahl ----------
+  document.addEventListener('keydown', (e) => {
+    if (e.target.matches && e.target.matches('input, textarea')) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); deleteSelection(); }
+    else if (e.key === 'Escape') clearSelection();
+    else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); selectAll(); }
+    else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); clearSelection(); }
+  });
 
   // Start: eine leere Ebene
   addLayer('Ebene 1');
