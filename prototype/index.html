@@ -532,8 +532,9 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
   document.addEventListener('pointermove', (e) => { if (e.pointerType === 'pen') lastPenTime = performance.now(); }, true);
   function isPalm(e) {
     if (e.pointerType !== 'touch') return false;
-    if (performance.now() - lastPenTime < PEN_GRACE_MS) return true;
-    return (e.width || 0) > PALM_SIZE || (e.height || 0) > PALM_SIZE;
+    // Nur wenn der Stift gerade aktiv ist. Die Größen-Regel ist vorerst aus, weil sie auf dem iPad
+    // echte Fingerberührungen fälschlich verwarf (PALM_SIZE bleibt für eine spätere Feinabstimmung).
+    return performance.now() - lastPenTime < PEN_GRACE_MS;
   }
 
   // ---------- Zeichnen ----------
