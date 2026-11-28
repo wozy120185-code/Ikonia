@@ -601,6 +601,63 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     else if (k === 'o') { e.preventDefault(); fileIn.click(); }
   });
 
+  // ---------- Filter ----------
+  // Wirkt auf die Auswahl, ohne Auswahl auf die ganze aktive Ebene. Rein in JavaScript, ohne ctx.filter (iPad-Safari-tauglich).
+  const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+
+  function convolve(src, w, h, k) {
+    const out = new Uint8ClampedArray(src.length);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        for (let c = 0; c < 4; c++) {
+          let sum = 0;
+          for (let ky = -1; ky <= 1; ky++) {
+            const sy = Math.min(h - 1, Math.max(0, y + ky));
+            for (let kx = -1; kx <= 1; kx++) {
+              const sx = Math.min(w - 1, Math.max(0, x + kx));
+              sum += src[(sy * w + sx) * 4 + c] * k[(ky + 1) * 3 + (kx + 1)];
+            }
+          }
+          out[(y * w + x) * 4 + c] = clamp255(sum);
+        }
+      }
+    }
+    return out;
+  }
+
+  function applyFilter(name) {
+    const L = layers[activeIdx];
+    if (!L) return;
+    const rect = sel ? { ...sel } : { x: 0, y: 0, w: W, h: H };
+    if (rect.w < 1 || rect.h < 1) return;
+    pushUndo(L);
+    const img = L.ctx.getImageData(rect.x, rect.y, rect.w, rect.h);
+    const src = img.data;
+    let out;
+    if (name === 'gray') {
+      out = new Uint8ClampedArray(src.length);
+      for (let i = 0; i < src.length; i += 4) {
+        const g = 0.299 * src[i] + 0.587 * src[i + 1] + 0.114 * src[i + 2];
+        out[i] = out[i + 1] = out[i + 2] = g;
+        out[i + 3] = src[i + 3];
+      }
+    } else if (name === 'invert') {
+      out = new Uint8ClampedArray(src.length);
+      for (let i = 0; i < src.length; i += 4) {
+        out[i] = 255 - src[i]; out[i + 1] = 255 - src[i + 1]; out[i + 2] = 255 - src[i + 2];
+        out[i + 3] = src[i + 3];
+      }
+    } else if (name === 'sharpen') {
+      out = convolve(src, rect.w, rect.h, [0, -1, 0, -1, 5, -1, 0, -1, 0]);
+    } else if (name === 'blur') {
+      const g = [1 / 16, 2 / 16, 1 / 16, 2 / 16, 4 / 16, 2 / 16, 1 / 16, 2 / 16, 1 / 16];
+      out = convolve(convolve(src, rect.w, rect.h, g), rect.w, rect.h, g);   // zwei Durchgänge = stärker
+    } else {
+      return;
+    }
+    L.ctx.putImageData(new ImageData(out, rect.w, rect.h), rect.x, rect.y);
+  }
+
   // ---------- Menüleiste ----------
   const MENUS = [
     { title: 'Datei', items: [
@@ -631,7 +688,11 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       { label: 'Symmetrie umschalten', act: 'sym' },
       { label: 'Zoom und Drehung', soon: true } ] },
     { title: 'Filter', items: [
-      { label: 'Weichzeichnen, Schärfen, Farbe…', soon: true } ] },
+      { label: 'Weichzeichnen', act: 'filterBlur' },
+      { label: 'Schärfen', act: 'filterSharpen' },
+      { sep: true },
+      { label: 'Graustufen', act: 'filterGray' },
+      { label: 'Invertieren', act: 'filterInvert' } ] },
     { title: 'Hilfe', items: [
       { label: 'Tastenkürzel', soon: true } ] },
   ];
@@ -656,6 +717,10 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       case 'selectAll': selectAll(); break;
       case 'deselect': clearSelection(); break;
       case 'deleteSel': deleteSelection(); break;
+      case 'filterBlur': applyFilter('blur'); break;
+      case 'filterSharpen': applyFilter('sharpen'); break;
+      case 'filterGray': applyFilter('gray'); break;
+      case 'filterInvert': applyFilter('invert'); break;
       case 'cut': cutSelection(); break;
       case 'copy': copySelection(); break;
       case 'paste': pasteFromSystem(); break;
