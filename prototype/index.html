@@ -658,7 +658,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       case 'deleteSel': deleteSelection(); break;
       case 'cut': cutSelection(); break;
       case 'copy': copySelection(); break;
-      case 'paste': pasteClip(); break;
+      case 'paste': pasteFromSystem(); break;
       case 'sym': document.getElementById('sym').click(); break;
     }
   }
@@ -714,6 +714,12 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     c.width = sel.w; c.height = sel.h;
     c.getContext('2d').drawImage(L.canvas, sel.x, sel.y, sel.w, sel.h, 0, 0, sel.w, sel.h);
     clip = { canvas: c, x: sel.x, y: sel.y };
+    // Zusätzlich als PNG in die System-Zwischenablage (kann vom Browser verweigert werden)
+    c.toBlob((blob) => {
+      if (blob && navigator.clipboard && window.ClipboardItem) {
+        navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).catch(() => {});
+      }
+    }, 'image/png');
   }
   function cutSelection() {
     if (!sel) return;
@@ -732,6 +738,55 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     renderSelection();
   }
 
+  // Bild einfügen: auf die Größe der Zeichenfläche begrenzt, mittig auf der aktiven Ebene und ausgewählt
+  function pasteImage(img) {
+    const L = layers[activeIdx];
+    if (!L) return;
+    pushUndo(L);
+    const scale = Math.min(1, W / img.width, H / img.height);
+    const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+    const x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
+    L.ctx.drawImage(img, x, y, w, h);
+    sel = { x, y, w, h };
+    renderSelection();
+  }
+
+  // Einfügen aus dem Menü: zuerst System-Zwischenablage (Bild), sonst interne Zwischenablage
+  async function pasteFromSystem() {
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const type = item.types.find(t => t.startsWith('image/'));
+        if (type) {
+          const blob = await item.getType(type);
+          const url = URL.createObjectURL(blob);
+          const img = await loadImage(url);
+          URL.revokeObjectURL(url);
+          pasteImage(img);
+          return;
+        }
+      }
+    } catch (_) { /* kein Zugriff auf die Zwischenablage: interne verwenden */ }
+    pasteClip();
+  }
+
+  // Strg+V: der Browser liefert das Einfügen als paste-Ereignis, dort steckt auch ein Bild aus anderen Apps
+  document.addEventListener('paste', async (e) => {
+    if (e.target.matches && e.target.matches('input, textarea')) return;
+    const items = [...(e.clipboardData ? e.clipboardData.items : [])];
+    const imgItem = items.find(i => i.type.startsWith('image/'));
+    if (imgItem) {
+      e.preventDefault();
+      const url = URL.createObjectURL(imgItem.getAsFile());
+      const img = await loadImage(url);
+      URL.revokeObjectURL(url);
+      pasteImage(img);
+    } else if (clip) {
+      e.preventDefault();
+      pasteClip();
+    }
+  });
+
   // ---------- Tastatur für Auswahl ----------
   document.addEventListener('keydown', (e) => {
     if (e.target.matches && e.target.matches('input, textarea')) return;
@@ -742,7 +797,6 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); clearSelection(); }
     else if (mod && e.key.toLowerCase() === 'c') { e.preventDefault(); copySelection(); }
     else if (mod && e.key.toLowerCase() === 'x') { e.preventDefault(); cutSelection(); }
-    else if (mod && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteClip(); }
   });
 
   // Start: eine leere Ebene
