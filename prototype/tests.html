@@ -338,7 +338,40 @@
       const exp = [229 * 30 / 255, 57 * 136 / 255, 53 * 229 / 255].map(Math.round);
       for (let k = 0; k < 3; k++) assert(Math.abs(p[k] - exp[k]) <= 3, `Kanal ${k}: ${p[k]} statt ${exp[k]}`);
     }],
+    ['Handballen werden ignoriert, Stift und Finger zeichnen', async () => {
+      // Stift zeichnet
+      PE('pointerdown', 200, 300, 'pen');
+      for (let i = 1; i <= 20; i++) PE('pointermove', 200 + i * 10, 300, 'pen');
+      PE('pointerup', 400, 300, 'pen');
+      const nachStift = count();
+      assert(nachStift > 0, 'Stift zeichnet nicht');
+      // Handballen direkt danach (große Auflage) und Berührung während der Stift aktiv ist
+      PE('pointerdown', 250, 450, 'touch', { width: 60, height: 60 });
+      for (let i = 1; i <= 10; i++) PE('pointermove', 250 + i * 10, 450, 'touch', { width: 60, height: 60 });
+      PE('pointerup', 350, 450, 'touch', { width: 60, height: 60 });
+      eq(count(), nachStift, 'Handballen darf nichts zeichnen');
+      PE('pointerdown', 250, 400, 'touch', { width: 10, height: 10 });
+      PE('pointerup', 260, 400, 'touch', { width: 10, height: 10 });
+      eq(count(), nachStift, 'Berührung während Stift aktiv darf nichts zeichnen');
+      // Nach kurzer Pause zeichnet der Finger mit kleiner Auflage wieder
+      await wait(1300);
+      PE('pointerdown', 250, 500, 'touch', { width: 12, height: 12 });
+      for (let i = 1; i <= 10; i++) PE('pointermove', 250 + i * 10, 500, 'touch', { width: 12, height: 12 });
+      PE('pointerup', 350, 500, 'touch', { width: 12, height: 12 });
+      assert(count() > nachStift, 'Finger zeichnet nach Pause nicht');
+    }],
   ];
+
+  // Zeiger-Ereignis mit beliebigem Typ (Stift, Finger, Maus) an der Zeichenfläche
+  function PE(type, x, y, pointerType, extra = {}) {
+    const r = rect();
+    stage().dispatchEvent(new W.PointerEvent(type, {
+      clientX: r.left + x, clientY: r.top + y,
+      pointerId: pointerType === 'pen' ? 2 : 3, pointerType,
+      buttons: type === 'pointerup' ? 0 : 1, bubbles: true,
+      pressure: pointerType === 'pen' ? 0.6 : 0.5, width: 1, height: 1, ...extra
+    }));
+  }
 
   // ---------- Ausführung ----------
   async function runAll() {

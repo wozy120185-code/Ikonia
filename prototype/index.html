@@ -515,6 +515,20 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
   const undo = () => swapWith(undoStack, redoStack);
   const redo = () => swapWith(redoStack, undoStack);
 
+  // ---------- Handballen-Erkennung ----------
+  // Solange der Apple Pencil aktiv ist (und kurz danach), werden Berührungen mit Finger oder Hand ignoriert.
+  // Eine große Auflagefläche (Handballen) wird ebenfalls ignoriert.
+  let lastPenTime = -Infinity;
+  const PEN_GRACE_MS = 1200;
+  const PALM_SIZE = 35;   // CSS-Pixel
+  document.addEventListener('pointerdown', (e) => { if (e.pointerType === 'pen') lastPenTime = performance.now(); }, true);
+  document.addEventListener('pointermove', (e) => { if (e.pointerType === 'pen') lastPenTime = performance.now(); }, true);
+  function isPalm(e) {
+    if (e.pointerType !== 'touch') return false;
+    if (performance.now() - lastPenTime < PEN_GRACE_MS) return true;
+    return (e.width || 0) > PALM_SIZE || (e.height || 0) > PALM_SIZE;
+  }
+
   // ---------- Zeichnen ----------
   function toCanvas(e) {
     const r = stage.getBoundingClientRect();
@@ -592,6 +606,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       e.preventDefault();
       return;
     }
+    if (isPalm(e)) return;
     if (drawing || activeIdx < 0) return;
     const layer = layers[activeIdx];
     if (!layer.visible) return;
