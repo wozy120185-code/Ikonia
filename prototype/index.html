@@ -96,6 +96,11 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
 /* ---------- Auswahl ---------- */
 #selBox{position:absolute;display:none;border:1.5px dashed #fff;box-shadow:0 0 0 1px #000a;pointer-events:none}
 #floatCanvas{display:none;pointer-events:none}
+#selBox .hd{position:absolute;width:12px;height:12px;background:#fff;border:1.5px solid #7c5cff;border-radius:3px;transform:translate(-50%,-50%);pointer-events:none}
+#selBox .hd[data-c=nw]{left:0;top:0}
+#selBox .hd[data-c=ne]{left:100%;top:0}
+#selBox .hd[data-c=sw]{left:0;top:100%}
+#selBox .hd[data-c=se]{left:100%;top:100%}
 
 /* ---------- Farbwähler ---------- */
 .swatch{width:30px;height:30px;border-radius:50%;border:2px solid var(--border);padding:0;cursor:pointer;background:#1a1a1a}
@@ -205,7 +210,7 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
         <svg viewBox="0 0 20 20"><path d="M5 5h10M10 5v11"/></svg></button>
     </nav>
     <div id="stageWrap">
-      <div id="stage"><canvas id="floatCanvas" width="2048" height="1536"></canvas><div id="sym-guide"></div><div id="selBox"></div></div>
+      <div id="stage"><canvas id="floatCanvas" width="2048" height="1536"></canvas><div id="sym-guide"></div><div id="selBox"><i class="hd" data-c="nw"></i><i class="hd" data-c="ne"></i><i class="hd" data-c="sw"></i><i class="hd" data-c="se"></i></div></div>
     </div>
 
     <aside id="layersPanel">
@@ -539,6 +544,14 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     e.preventDefault();
 
     if (state.tool === 'select') {
+      const corner = cornerAt(pt);
+      if (corner) {
+        // Eckgriff: skalieren, Gegenecke bleibt fest
+        pushUndo(layer);
+        const piece = liftSelection(layer);
+        drawing = { id: e.pointerId, mode: 'scale', layer, piece, corner, orig: { ...sel } };
+        return;
+      }
       const inside = sel && pt.x >= sel.x && pt.x < sel.x + sel.w && pt.y >= sel.y && pt.y < sel.y + sel.h;
       if (inside) {
         // Auswahl verschieben: Pixel aus der Ebene abheben und im Float-Canvas zeigen
@@ -572,6 +585,26 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       renderSelection();
       return;
     }
+    if (drawing.mode === 'scale') {
+      const pt = toCanvas(e);
+      const o = drawing.orig;
+      // Gegenüberliegende Ecke bleibt fest; die gezogene Ecke bestimmt die Größe (Seitenverhältnis bleibt)
+      const ax = drawing.corner.includes('w') ? o.x + o.w : o.x;
+      const ay = drawing.corner.includes('n') ? o.y + o.h : o.y;
+      const dx = pt.x - ax, dy = pt.y - ay;
+      const s = Math.max(4 / o.w, Math.abs(dx) / o.w, Math.abs(dy) / o.h);
+      const nw = Math.round(o.w * s), nh = Math.round(o.h * s);
+      sel = {
+        x: Math.round(dx >= 0 ? ax : ax - nw),
+        y: Math.round(dy >= 0 ? ay : ay - nh),
+        w: nw,
+        h: nh
+      };
+      floatCtx.clearRect(0, 0, W, H);
+      floatCtx.drawImage(drawing.piece, sel.x, sel.y, sel.w, sel.h);
+      renderSelection();
+      return;
+    }
     if (drawing.mode === 'move') {
       const pt = toCanvas(e);
       sel.x = drawing.origin.x + Math.round(pt.x - drawing.start.x);
@@ -591,9 +624,9 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
 
   const endStroke = (e) => {
     if (!drawing || e.pointerId !== drawing.id) return;
-    if (drawing.mode === 'move') {
-      // Pixel an der neuen Position ablegen
-      drawing.layer.ctx.drawImage(drawing.piece, sel.x, sel.y);
+    if (drawing.mode === 'move' || drawing.mode === 'scale') {
+      // Pixel an der neuen Position und Größe ablegen
+      drawing.layer.ctx.drawImage(drawing.piece, sel.x, sel.y, sel.w, sel.h);
       floatCtx.clearRect(0, 0, W, H);
       floatEl.style.display = 'none';
     } else if (drawing.mode === 'marquee') {
@@ -1122,6 +1155,31 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
     if (m && m !== openMenu) { closeMenus(); m.classList.add('open'); openMenu = m; }
   });
   document.addEventListener('click', closeMenus);
+
+  // ---------- Skalieren über Eckgriffe ----------
+  const HANDLE_R = 40;   // Trefferradius in Pixeln der Zeichenfläche (groß genug für den Finger)
+
+  function cornerAt(pt) {
+    if (!sel) return null;
+    const corners = { nw: [sel.x, sel.y], ne: [sel.x + sel.w, sel.y], sw: [sel.x, sel.y + sel.h], se: [sel.x + sel.w, sel.y + sel.h] };
+    for (const k of Object.keys(corners)) {
+      const [cx, cy] = corners[k];
+      if (Math.hypot(pt.x - cx, pt.y - cy) <= HANDLE_R) return k;
+    }
+    return null;
+  }
+
+  // Auswahl abheben: Pixel in ein Zwischenstück kopieren, auf der Ebene löschen, im Float-Canvas zeigen
+  function liftSelection(layer) {
+    const piece = document.createElement('canvas');
+    piece.width = sel.w; piece.height = sel.h;
+    piece.getContext('2d').drawImage(layer.canvas, sel.x, sel.y, sel.w, sel.h, 0, 0, sel.w, sel.h);
+    layer.ctx.clearRect(sel.x, sel.y, sel.w, sel.h);
+    floatCtx.clearRect(0, 0, W, H);
+    floatCtx.drawImage(piece, sel.x, sel.y);
+    floatEl.style.display = 'block';
+    return piece;
+  }
 
   // ---------- Zwischenablage (intern) ----------
   let clip = null; // {canvas, x, y}
