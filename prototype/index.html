@@ -121,6 +121,15 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
 .dlg-actions{display:flex;justify-content:flex-end;gap:8px}
 .btn.primary{background:var(--accent);color:#fff}
 
+/* ---------- Ebenen sortieren ---------- */
+.layer{position:relative}
+.layer.dragging{opacity:.45}
+.layer.drop-top::before,.layer.drop-bottom::after{content:'';position:absolute;left:8px;right:8px;height:2px;background:var(--accent);border-radius:2px}
+.layer.drop-top::before{top:-4px}
+.layer.drop-bottom::after{bottom:-4px}
+.grip{width:14px;height:30px;display:flex;align-items:center;justify-content:center;color:var(--muted);cursor:grab;touch-action:none;flex:none}
+.grip svg{width:12px;height:14px}
+
 /* ---------- Statusleiste ---------- */
 #stTool{color:var(--text)}
 #stSym.on{color:var(--accent)}
@@ -292,6 +301,44 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
 
   function setActive(i) { activeIdx = i; clearSelection(); renderLayers(); }
 
+  // ---------- Ebenen sortieren ----------
+  let layerDrag = null; // {from, dest, id}
+
+  // Reihenfolge in layers ist die Stapelreihenfolge; die Canvas werden entsprechend umsortiert
+  function moveLayer(from, to) {
+    const active = layers[activeIdx];
+    if (from !== to && from >= 0 && to >= 0 && from < layers.length && to < layers.length) {
+      const [L] = layers.splice(from, 1);
+      layers.splice(to, 0, L);
+      for (const layer of layers) stage.insertBefore(layer.canvas, floatEl);
+    }
+    activeIdx = layers.indexOf(active);
+    renderLayers();
+  }
+
+  document.addEventListener('pointermove', (e) => {
+    if (!layerDrag || e.pointerId !== layerDrag.id) return;
+    document.querySelectorAll('.layer.drop-top, .layer.drop-bottom').forEach(r => r.classList.remove('drop-top', 'drop-bottom'));
+    const row = document.elementFromPoint(e.clientX, e.clientY)?.closest('.layer');
+    if (!row || !row.dataset.idx) { layerDrag.dest = layerDrag.from; return; }
+    const t = +row.dataset.idx;
+    const r = row.getBoundingClientRect();
+    const above = e.clientY < r.top + r.height / 2;   // obere Hälfte: Ebene darüber einfügen
+    let dest = above ? t + 1 : t;
+    if (layerDrag.from < dest) dest--;                // Herausnehmen verschiebt die Indizes
+    layerDrag.dest = Math.max(0, Math.min(layers.length - 1, dest));
+    row.classList.add(above ? 'drop-top' : 'drop-bottom');
+  });
+
+  const endLayerDrag = (e) => {
+    if (!layerDrag || e.pointerId !== layerDrag.id) return;
+    const { from, dest } = layerDrag;
+    layerDrag = null;
+    moveLayer(from, dest);
+  };
+  document.addEventListener('pointerup', endLayerDrag);
+  document.addEventListener('pointercancel', endLayerDrag);
+
   // ---------- Auswahl ----------
   function renderSelection() {
     if (!sel) { selBox.style.display = 'none'; return; }
@@ -324,10 +371,21 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
       const L = layers[i];
       const row = document.createElement('div');
       row.className = 'layer' + (i === activeIdx ? ' active' : '') + (L.visible ? '' : ' hidden');
+      row.dataset.idx = i;
       row.innerHTML = '<button class="ib" data-act="vis" title="Ein-/ausblenden" aria-label="Ein-/ausblenden">' + (L.visible ? ICON_EYE : ICON_EYE_OFF) + '</button>'
+                    + '<span class="grip" title="Zum Sortieren ziehen"><svg viewBox="0 0 10 14"><circle class="dot" cx="3" cy="2.5" r="1.1"/><circle class="dot" cx="7" cy="2.5" r="1.1"/><circle class="dot" cx="3" cy="7" r="1.1"/><circle class="dot" cx="7" cy="7" r="1.1"/><circle class="dot" cx="3" cy="11.5" r="1.1"/><circle class="dot" cx="7" cy="11.5" r="1.1"/></svg></span>'
                     + '<span class="name"></span>'
                     + '<button class="ib" data-act="del" title="Ebene löschen" aria-label="Ebene löschen">' + ICON_TRASH + '</button>';
       row.querySelector('.name').textContent = L.name;
+      const grip = row.querySelector('.grip');
+      grip.addEventListener('click', (ev) => ev.stopPropagation());
+      grip.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        try { grip.setPointerCapture(ev.pointerId); } catch (_) { /* ohne Capture weiter */ }
+        layerDrag = { from: i, dest: i, id: ev.pointerId };
+        row.classList.add('dragging');
+      });
       row.addEventListener('click', (ev) => {
         const act = ev.target.closest('button')?.dataset.act;
         if (act === 'vis') { L.visible = !L.visible; L.canvas.style.display = L.visible ? '' : 'none'; renderLayers(); return; }
